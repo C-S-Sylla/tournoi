@@ -1526,14 +1526,6 @@ ytTimeout = null;
         return 0.0;
     }
 
-    function getSafeRefrainTime(dur) {
-        if (!dur || isNaN(dur) || dur <= 0) return 71.0;
-        if (dur >= 79.0) return 71.0;
-        if (dur >= 66.0) return Math.max(58.0, dur - 8.5);
-        return 0.0;
-    }
-
-    // Déclenche un fondu visuel 100% fluide sur Carte Graphique (0 ralentissement sur la barre)
     function startGpuFadeIn(element) {
         if (!element) return;
         element.style.transition = 'none';
@@ -1541,9 +1533,9 @@ ytTimeout = null;
         element.style.display = 'block';
         element.style.zIndex = '3';
         element.style.willChange = 'opacity';
-        void element.offsetWidth; // Force le point de départ à 0% d'opacité
+        void element.offsetWidth;
         element.style.transition = 'opacity 1.5s linear';
-        element.style.opacity = '1'; // Le GPU gère tout le fondu de 0 à 1 en 1.5s !
+        element.style.opacity = '1';
     }
 
     function runClip(playlist) {
@@ -1675,12 +1667,13 @@ ytTimeout = null;
             }
             activeVid.dataset.songIndex = String(playIndex);
 
-            // Préchargement du suivant
+            // Préchargement du suivant (AS ou YT)
             if (nextSong) {
                 const nextDirect = nextSong.blobUrl || (nextSong.as && nextSong.as.trim()) || (nextSong.url && nextSong.url.trim()) || (nextSong.link && nextSong.link.trim());
                 if (nextDirect) {
                     standbyVid.dataset.songIndex = String(playIndex + 1);
                     standbyVid.src = nextDirect;
+                    standbyVid.muted = false;
                     standbyVid.volume = 0;
                     standbyVid.onloadedmetadata = () => {
                         standbyVid.onloadedmetadata = null;
@@ -1720,16 +1713,13 @@ ytTimeout = null;
                     const dt = (now - p2LastTick) / 1000;
                     p2LastTick = now;
 
-                    // ⏸️ SI TU METS PAUSE (bouton ou clic sur vidéo) : ON GÈLE LA BARRE ET LES TIMERS !
                     const userPaused = (typeof isPaused !== 'undefined' && isPaused) || (activeVid.paused && !activeVid.ended);
-                    if (userPaused) {
-                        return;
-                    }
+                    if (userPaused) return;
 
                     p2Elapsed += dt;
                     timerBar.style.width = Math.min(((10.0 + p2Elapsed) / 17.0) * 100, 100) + '%';
 
-                    // 🔥 À 5.5s : Déclenche le fondu transparent GPU
+                    // 🔥 À 5.5s : FONDU SONORE + VISUEL DES DEUX MORCEAUX
                     if (p2Elapsed >= 5.5 && !p2FadeStarted) {
                         p2FadeStarted = true;
                         isCrossfadeActive = true;
@@ -1737,24 +1727,35 @@ ytTimeout = null;
 
                         const nextDirect = nextSong.blobUrl || (nextSong.as && nextSong.as.trim()) || (nextSong.url && nextSong.url.trim()) || (nextSong.link && nextSong.link.trim());
 
+                        // A. AS ➔ AS
                         if (nextDirect && standbyVid.src) {
+                            standbyVid.muted = false; // <-- DÉMUTE OBLIGATOIREMENT !
+                            standbyVid.volume = 0;
                             startGpuFadeIn(standbyVid);
                             standbyVid.play().catch(() => {});
                             let step = 0;
                             crossfadeInterval = setInterval(() => {
-                                if ((typeof isPaused !== 'undefined' && isPaused)) return;
+                                if (typeof isPaused !== 'undefined' && isPaused) return;
                                 step++;
                                 let p = step / 15;
-                                activeVid.volume = Math.max(0.25, 1.0 - (p * 0.75));
+                                activeVid.volume = Math.max(0.20, 1.0 - (p * 0.80));
                                 standbyVid.volume = Math.min(1.0, p);
                                 if (step >= 15) clearInterval(crossfadeInterval);
                             }, 100);
-                        } else if (nextSong.yt && standbyPlayer) {
-                            standbyPlayer.seekTo(48, true);
+                        } 
+                        // B. AS ➔ YT
+                        else if (nextSong.yt && standbyPlayer) {
+                            clearInterval(ytPreloadInterval);
+                            standbyPlayer.setVolume(0);
+                            standbyPlayer.unMute(); // <-- DÉMUTE AVANT DE LANCER !
+                            if (Math.abs((standbyPlayer.getCurrentTime?.() || 0) - 48) > 1.5) {
+                                standbyPlayer.seekTo(48, true);
+                            }
                             standbyPlayer.playVideo();
+
                             clearInterval(ytConfirmInterval);
                             ytConfirmInterval = setInterval(() => {
-                                if (isPaused) return;
+                                if (typeof isPaused !== 'undefined' && isPaused) return;
                                 if (hasSwitched) { clearInterval(ytConfirmInterval); return; }
                                 if (standbyPlayer.getPlayerState() === YT.PlayerState.PLAYING) {
                                     clearInterval(ytConfirmInterval);
@@ -1764,11 +1765,11 @@ ytTimeout = null;
 
                                     let step = 0;
                                     crossfadeInterval = setInterval(() => {
-                                        if (isPaused) return;
-                                        if ((typeof isPaused !== 'undefined' && isPaused)) return;
+                                        if (typeof isPaused !== 'undefined' && isPaused) return;
                                         step++;
                                         let p = step / 15;
-                                        activeVid.volume = Math.max(0.25, 1.0 - (p * 0.75));
+                                        activeVid.volume = Math.max(0.20, 1.0 - (p * 0.80));
+                                        standbyPlayer.unMute();
                                         standbyPlayer.setVolume(Math.floor(p * 100));
                                         if (step >= 15) clearInterval(crossfadeInterval);
                                     }, 100);
@@ -1777,7 +1778,6 @@ ytTimeout = null;
                         }
                     }
 
-                    // ⏹️ À 7.0s : Fin exacte de la Phase 2 -> Morceau suivant
                     if (p2Elapsed >= 7.0) {
                         clearInterval(p2Interval);
                         nextTrack();
@@ -1822,7 +1822,7 @@ ytTimeout = null;
         }
 
         // =====================================================================
-        // CAS 2 : YOUTUBE (CHRONO TEMPS RÉEL + FONDU GPU)
+        // CAS 2 : YOUTUBE
         // =====================================================================
         if (activeVid) { activeVid.style.display = 'none'; activeVid.pause(); }
         if (standbyVid) { standbyVid.style.display = 'none'; standbyVid.pause(); }
@@ -1844,11 +1844,13 @@ ytTimeout = null;
             }
         }
 
+        // Préchargement du suivant (AS ou YT)
         if (nextSong) {
             const nextDirect = nextSong.blobUrl || (nextSong.as && nextSong.as.trim()) || (nextSong.url && nextSong.url.trim()) || (nextSong.link && nextSong.link.trim());
             if (nextDirect) {
                 standbyVid.dataset.songIndex = String(playIndex + 1);
                 standbyVid.src = nextDirect;
+                standbyVid.muted = false; // <-- DÉMUTE OBLIGATOIREMENT !
                 standbyVid.volume = 0;
                 standbyVid.onloadedmetadata = () => {
                     standbyVid.onloadedmetadata = null;
@@ -1879,7 +1881,7 @@ ytTimeout = null;
 
         timerInterval = setInterval(() => {
             const now = Date.now();
-            const dt = (now - lastTickTime) / 1000; // VRAI temps réel écoulé depuis la dernière boucle !
+            const dt = (now - lastTickTime) / 1000;
             lastTickTime = now;
 
             if (!activePlayer || typeof activePlayer.getPlayerState !== 'function') return;
@@ -1901,7 +1903,7 @@ ytTimeout = null;
                 return;
             }
 
-            totalElapsed += dt; // <-- PLUS DE RALENTISSEMENT ! Suit le vrai temps réel à la ms près !
+            totalElapsed += dt;
 
             let pct = Math.min((totalElapsed / 17.0) * 100, 100);
             timerBar.style.width = pct + '%';
@@ -1915,42 +1917,55 @@ ytTimeout = null;
                 }
             }
 
+            // 🔥 À 15.5s : FONDU SONORE + VISUEL DES DEUX MORCEAUX
             if (totalElapsed >= 15.5 && !transitionStarted && nextSong) {
                 transitionStarted = true;
                 isCrossfadeActive = true;
                 const nextDirect = nextSong.blobUrl || (nextSong.as && nextSong.as.trim()) || (nextSong.url && nextSong.url.trim()) || (nextSong.link && nextSong.link.trim());
 
+                // C. YT ➔ AS
                 if (nextDirect && standbyVid.src) {
-                    startGpuFadeIn(standbyVid); // <-- FONDU VISUEL 100% GPU
+                    standbyVid.muted = false; // <-- DÉMUTE OBLIGATOIREMENT LE WEBM !
+                    standbyVid.volume = 0;
+                    startGpuFadeIn(standbyVid);
                     standbyVid.play().catch(() => {});
                     let step = 0;
                     crossfadeInterval = setInterval(() => {
-                        if (isPaused) return;
+                        if (typeof isPaused !== 'undefined' && isPaused) return;
                         step++;
                         let p = step / 15;
-                        activePlayer.setVolume(Math.floor(100 - (p * 75)));
-                        standbyVid.volume = Math.min(1.0, p);
+                        activePlayer.setVolume(Math.floor(100 - (p * 80))); // YouTube descend à 20%
+                        standbyVid.volume = Math.min(1.0, p);               // AnisongDB monte à 100% !
                         if (step >= 15) clearInterval(crossfadeInterval);
                     }, 100);
-                } else if (nextSong.yt && standbyPlayer) {
-                    standbyPlayer.seekTo(48, true);
+                } 
+                // D. YT ➔ YT
+                else if (nextSong.yt && standbyPlayer) {
+                    clearInterval(ytPreloadInterval);
+                    standbyPlayer.setVolume(0);
+                    standbyPlayer.unMute();
+                    if (Math.abs((standbyPlayer.getCurrentTime?.() || 0) - 48) > 1.5) {
+                        standbyPlayer.seekTo(48, true);
+                    }
                     standbyPlayer.playVideo();
 
                     clearInterval(ytConfirmInterval);
                     ytConfirmInterval = setInterval(() => {
-                        if (isPaused) return;
+                        if (typeof isPaused !== 'undefined' && isPaused) return;
                         if (hasSwitched) { clearInterval(ytConfirmInterval); return; }
                         if (standbyPlayer.getPlayerState() === YT.PlayerState.PLAYING) {
                             clearInterval(ytConfirmInterval);
                             standbyPlayer.unMute();
                             standbyPlayer.setVolume(0);
-                            startGpuFadeIn(standbyContainer); // <-- FONDU VISUEL 100% GPU
+                            startGpuFadeIn(standbyContainer);
 
                             let step = 0;
                             crossfadeInterval = setInterval(() => {
+                                if (typeof isPaused !== 'undefined' && isPaused) return;
                                 step++;
                                 let progress = step / 15;
-                                activePlayer.setVolume(Math.floor(100 - (progress * 75)));
+                                activePlayer.setVolume(Math.floor(100 - (progress * 80)));
+                                standbyPlayer.unMute();
                                 standbyPlayer.setVolume(Math.floor(progress * 100));
                                 if (step >= 15) clearInterval(crossfadeInterval);
                             }, 100);
