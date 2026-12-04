@@ -526,7 +526,7 @@
     { "title": "To the Abandoned Sacred Beasts", "yt": "8D1aBA7L2bQ", "type": "OP" },
     { "title": "Cop Craft", "yt": "ImE5s4QIglc", "type": "OP" },
     { "title": "One Piece", "yt": "PwVT67T5Xt4", "type": "OP" },
-    { "title": "Is It Wrong to Try to Pick Up Girls in a Dungeon? II", "yt": "0ux5Mrn4XbU", "type": "OP" },
+    { "title": "DanMachi II", "yt": "0ux5Mrn4XbU", "type": "OP" },
     { "title": "A Certain Scientific Accelerator", "yt": "Tb9PwkSqIjE", "type": "OP" },
     { "title": "Fairy Tail Final Season", "yt": "dMf88BclPf4", "type": "OP" },
     { "title": "How Heavy Are the Dumbbells You Lift?", "yt": "ijCRlmxUleI", "type": "OP" },
@@ -574,7 +574,7 @@
     { "title": "Dr.STONE", "yt": "aATPWZ-FpJ8", "type": "ED" },
     { "title": "Fruits Basket", "yt": "nJNnWCyltMg", "type": "ED" },
     { "title": "Maou-sama, Retry!", "yt": "0Tq9XO0Via0", "type": "ED" },
-    { "title": "Is It Wrong to Try to Pick Up Girls in a Dungeon? II", "yt": "qBrML3-PF04", "type": "ED" },
+    { "title": "DanMachi II", "yt": "qBrML3-PF04", "type": "ED" },
     { "title": "Joshikousei no Mudazukai", "yt": "sG6PDsYMmW0", "type": "ED" },
     { "title": "Karakai Jouzu no Takagi-san 2", "yt": "GJPMqJf6fOo", "type": "ED" },
     { "title": "Cop Craft", "yt": "uUmdEqT09QY", "type": "ED" },
@@ -2961,7 +2961,17 @@
     { "title": "Dragon Quest", "yt": "2s-7Dj-DGHU", "type": "ED" },
     { "title": "Dragon Quest", "yt": "9ge_6GGRQ-g", "type": "ED" },
     { "title": "Erased", "yt": "fodAJ-1dN3I", "type": "OP" },
-    { "title": "Erased", "yt": "Od9NQbyNpwE", "type": "ED" }
+    { "title": "Erased", "yt": "Od9NQbyNpwE", "type": "ED" },
+    { "title": "DanMachi", "yt": "XchLzWDoYl0", "type": "OP" },
+    { "title": "DanMachi", "yt": "AEU2nskSucQ", "type": "ED" },
+    { "title": "DanMachi Sword Oratoria", "yt": "6V0C-Y7G1r0", "type": "OP" },
+    { "title": "DanMachi Sword Oratoria", "yt": "k9HealqI3fE", "type": "ED" },
+    { "title": "DanMachi III", "yt": "Zp6iS9goves", "type": "OP" },
+    { "title": "DanMachi III", "yt": "bcNW8dbRfbA", "type": "ED" },
+    { "title": "DanMachi IV", "yt": "lyyhlFqqvMI", "type": "OP" },
+    { "title": "DanMachi IV", "yt": "eyOzF1HMLew", "type": "OP" },
+    { "title": "DanMachi IV", "yt": "pQCU-EMT2sg", "type": "ED" },
+    { "title": "DanMachi V", "yt": "glzQ60J1tyg", "type": "OP" }
 
   ]
 }
