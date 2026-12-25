@@ -438,15 +438,6 @@
             } catch (err) { alert("Erreur : " + err.message); }
         } 
         
-        // 3. CAS : LANCEMENT NORMAL (HÔTE CRÉATEUR)
-        else {
-            const stored = localStorage.getItem('tournamentParticipants');
-            if (stored) {
-                currentList = JSON.parse(stored);
-                updateDisplay();
-                startBackgroundPreloadAll();
-            }
-        }
     };
 
     const db = firebase.database();
@@ -1215,8 +1206,42 @@
     let mYtPreloadInterval = null;
     let mYtConfirmInterval = null;
 
+    let pendingYtMontageInit = false;
+
+    function initMontageYtPlayers() {
+        if (!ytApiLoaded || mYtPlayerA || mYtPlayerB) return;
+
+        const onYtErr = (e) => {
+            const isActivePlayer = (mIsDeckA && e.target === mYtPlayerA) || (!mIsDeckA && e.target === mYtPlayerB);
+            if (!isActivePlayer) return;
+            console.warn("Vidéo YouTube indisponible (" + e.data + "), suivant...");
+            setTimeout(() => skipMontageClip(), 2000);
+        };
+
+        mYtPlayerA = new YT.Player('m-yt-a', {
+            width: '100%', height: '100%',
+            playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
+            events: {
+                'onReady': () => { mYtReadyA = true; playMontageClip(); },
+                'onError': onYtErr
+            }
+        });
+        mYtPlayerB = new YT.Player('m-yt-b', {
+            width: '100%', height: '100%',
+            playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
+            events: {
+                'onReady': () => { mYtReadyB = true; },
+                'onError': onYtErr
+            }
+        });
+    }
+
     function onYouTubeIframeAPIReady() {
         ytApiLoaded = true;
+        if (pendingYtMontageInit) {
+            pendingYtMontageInit = false;
+            initMontageYtPlayers();
+        }
     }
 
     function clearAllMontageTimers() {
@@ -1288,23 +1313,12 @@
 
         // --- LECTEUR YOUTUBE ---
         const hasYt = rankedMontageList.some(s => Boolean(s.yt && s.yt.trim()));
-        if (hasYt && ytApiLoaded && !mYtPlayerA && !mYtPlayerB) { // Check mYtPlayerA/B
-            // Si on utilise 2 platines YouTube, on doit initialiser les deux
-            const onYtErr = (e) => {
-                console.warn("Vidéo YouTube indisponible (" + e.data + "), suivant...");
-                setTimeout(() => skipMontageClip(), 2000);
-            };
-
-            mYtPlayerA = new YT.Player('m-yt-a', {
-                width: '100%', height: '100%',
-                playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
-                events: { 'onReady': () => { mYtReadyA = true; playMontageClip(); }, 'onError': onYtErr }
-            });
-            mYtPlayerB = new YT.Player('m-yt-b', {
-                width: '100%', height: '100%',
-                playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
-                events: { 'onReady': () => { mYtReadyB = true; }, 'onError': onYtErr }
-            });
+        if (hasYt && !mYtPlayerA && !mYtPlayerB) {
+            if (ytApiLoaded) {
+                initMontageYtPlayers();
+            } else {
+                pendingYtMontageInit = true;
+            }
         } else {
             playMontageClip();
         }
