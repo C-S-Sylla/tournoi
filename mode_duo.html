@@ -293,8 +293,12 @@
 
     <div id="montage-stage">
         <div class="montage-left">
-            <video id="m-vid" class="montage-deck" playsinline></video>
-            <div id="m-yt" class="montage-deck"></div>
+            <!-- Double platine AnisongDB (as) -->
+            <video id="m-deck-a" class="montage-deck" playsinline></video>
+            <video id="m-deck-b" class="montage-deck" playsinline></video>
+            <!-- Double platine YouTube (yt) -->
+            <div id="m-yt-a" class="montage-deck"></div>
+            <div id="m-yt-b" class="montage-deck"></div>
 
             <div class="montage-bottom-bar">
                 <div class="montage-title" id="m-title">10.) CHARGEMENT...</div>
@@ -369,9 +373,7 @@
 
     let ytApiLoaded = false;
 
-    function onYouTubeIframeAPIReady() {
-        ytApiLoaded = true;
-    }
+    
 
     function prepareAndLaunchMontage(songs, p1, p2) {
         document.getElementById('m-p1-name').innerText = p1.name;
@@ -1106,8 +1108,34 @@
 
 
     // =========================================================
-    // 6. MONTAGE FINAL (MOYENNE À 2 DÉCIMALES + SIDEBAR DUO)
+    // 6. MONTAGE FINAL (2 PLATINES + FONDU GPU + TOP 1 CONTINU)
     // =========================================================
+    let mYtPlayerA = null;
+    let mYtPlayerB = null;
+    let mYtReadyA = false;
+    let mYtReadyB = false;
+
+    let mIsDeckA = true;
+    let mCrossfadeActive = false;
+    let mPausedDecks = { a: false, b: false, ytA: false, ytB: false };
+
+    let mP2Interval = null;
+    let mCrossfadeInterval = null;
+    let mYtPreloadInterval = null;
+    let mYtConfirmInterval = null;
+
+    function onYouTubeIframeAPIReady() {
+        ytApiLoaded = true;
+    }
+
+    function clearAllMontageTimers() {
+        clearInterval(mTimerInterval);
+        clearInterval(mP2Interval);
+        clearInterval(mCrossfadeInterval);
+        clearInterval(mYtPreloadInterval);
+        clearInterval(mYtConfirmInterval);
+    }
+
     function getSafeRefrainTime(dur) {
         if (!dur || isNaN(dur) || dur <= 0) return 71.0;
         if (dur >= 79.0) return 71.0;
@@ -1115,168 +1143,456 @@
         return 0.0;
     }
 
-    
+    function startMontageGpuFade(el) {
+        if (!el) return;
+        el.style.transition = 'none';
+        el.style.opacity = '0';
+        el.style.display = 'block';
+        el.style.zIndex = '3';
+        el.style.willChange = 'opacity';
+        void el.offsetWidth;
+        el.style.transition = 'opacity 1.5s linear';
+        el.style.opacity = '1';
+    }
+
+    function prepareAndLaunchMontage(songs, p1, p2) {
+        document.getElementById('m-p1-name').innerText = p1.name;
+        document.getElementById('m-p1-avatar').src = p1.avatar || DEFAULT_AVATAR;
+        document.getElementById('m-p2-name').innerText = p2.name;
+        document.getElementById('m-p2-avatar').src = p2.avatar || DEFAULT_AVATAR;
+
+        rankedMontageList = songs.map((song, idx) => {
+            const s1 = parseFloat(p1.scores?.[idx] ?? 0);
+            const s2 = parseFloat(p2.scores?.[idx] ?? 0);
+            const avg = (s1 + s2) / 2;
+            return { ...song, s1: s1.toFixed(1), s2: s2.toFixed(1), avgNum: avg, avgStr: avg.toFixed(2) };
+        });
+
+        rankedMontageList.sort((a, b) => a.avgNum - b.avgNum);
+        const total = rankedMontageList.length;
+        rankedMontageList.forEach((item, i) => { item.rank = total - i; });
+
+        montageIndex = 0;
+        mIsDeckA = true;
+        showScreen('screen-montage');
+
+        // Initialise les 2 lecteurs YouTube uniquement maintenant que #screen-montage est visible !
+        const hasYt = rankedMontageList.some(s => Boolean(s.yt && s.yt.trim()));
+        if (hasYt && ytApiLoaded && !mYtPlayerA) {
+            const ytA = document.getElementById('m-yt-a');
+            const ytB = document.getElementById('m-yt-b');
+            if (ytA) ytA.style.display = 'block';
+            if (ytB) ytB.style.display = 'block';
+
+            const checkBothReady = () => {
+                if (mYtReadyA && mYtReadyB) playMontageClip();
+            };
+
+            const onYtErr = (e) => {
+                console.warn("Vidéo YouTube indisponible (" + e.data + "), suivant...");
+                if (document.getElementById('screen-montage').classList.contains('active')) {
+                    setTimeout(() => skipMontageClip(), 2000);
+                }
+            };
+
+            mYtPlayerA = new YT.Player('m-yt-a', {
+                width: '100%', height: '100%',
+                playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
+                events: { 'onReady': () => { mYtReadyA = true; checkBothReady(); }, 'onError': onYtErr }
+            });
+            mYtPlayerB = new YT.Player('m-yt-b', {
+                width: '100%', height: '100%',
+                playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
+                events: { 'onReady': () => { mYtReadyB = true; checkBothReady(); }, 'onError': onYtErr }
+            });
+        } else {
+            playMontageClip();
+        }
+    }
 
     function playMontageClip() {
-        clearInterval(mTimerInterval);
+        clearAllMontageTimers();
         mPaused = false;
+        mCrossfadeActive = false;
+        mPausedDecks = { a: false, b: false, ytA: false, ytB: false };
         document.getElementById('m-pause-btn').innerText = "⏸️ Pause";
 
-        const vid = document.getElementById('m-vid');
-        const ytFrame = (mYtPlayer && typeof mYtPlayer.getIframe === 'function')
-            ? mYtPlayer.getIframe()
-            : document.getElementById('m-yt');
         const bar = document.getElementById('m-timer-bar');
-
-        vid.onended = null;
-        vid.onerror = null;
-        vid.onloadedmetadata = null;
+        bar.style.width = '0%';
 
         if (montageIndex >= rankedMontageList.length) {
-            vid.pause();
-            if (mYtReady && mYtPlayer) mYtPlayer.pauseVideo();
             document.getElementById('m-title').innerText = "🏆 FIN DU CLASSEMENT DUO !";
             bar.style.width = '100%';
             return;
         }
 
         const item = rankedMontageList[montageIndex];
+        const nextItem = rankedMontageList[montageIndex + 1];
+
+        // Mise à jour du HUD (Fidèle à ta capture)
         document.getElementById('m-title').innerText = `${item.rank}.) ${item.title}`;
         document.getElementById('m-average').innerText = `AVERAGE: ${item.avgStr}`;
         document.getElementById('m-p1-score').innerText = item.s1;
         document.getElementById('m-p2-score').innerText = item.s2;
-        bar.style.width = '0%';
 
-        let phase = 1;
-        let elapsed = 0;
-        let lastTick = Date.now();
-        let ytRestartLock = false;
+        const activeVid = mIsDeckA ? document.getElementById('m-deck-a') : document.getElementById('m-deck-b');
+        const standbyVid = mIsDeckA ? document.getElementById('m-deck-b') : document.getElementById('m-deck-a');
 
-        // === CAS 1 : ANISONGDB ("as") ===
-        if (item.as) {
-            if (ytFrame) ytFrame.style.display = 'none';
-            if (mYtReady && mYtPlayer) mYtPlayer.pauseVideo();
+        const activeYtEl = (mIsDeckA ? mYtPlayerA : mYtPlayerB)?.getIframe?.() || document.getElementById(mIsDeckA ? 'm-yt-a' : 'm-yt-b');
+        const standbyYtEl = (mIsDeckA ? mYtPlayerB : mYtPlayerA)?.getIframe?.() || document.getElementById(mIsDeckA ? 'm-yt-b' : 'm-yt-a');
+        const activeYt = mIsDeckA ? mYtPlayerA : mYtPlayerB;
+        const standbyYt = mIsDeckA ? mYtPlayerB : mYtPlayerA;
 
-            vid.style.display = 'block';
-            vid.style.opacity = '1';
-            vid.style.width = '100%';
-            vid.style.height = '100%';
-            vid.muted = false;
-            vid.volume = 1.0;
-            vid.src = duoBlobCache.get(item.as.trim()) || item.as.trim();
-            vid.load();
+        [activeVid, standbyVid].forEach(v => {
+            if (v) { v.onended = null; v.onseeked = null; v.ontimeupdate = null; v.onerror = null; v.style.transition = 'none'; v.style.willChange = 'auto'; }
+        });
+        [activeYtEl, standbyYtEl].forEach(el => {
+            if (el) { el.style.transition = 'none'; el.style.willChange = 'auto'; el.style.width = '100%'; el.style.height = '100%'; }
+        });
 
-            const startAsAtOffset = () => {
-                vid.onloadedmetadata = null;
-                vid.currentTime = (vid.duration && vid.duration > 49) ? 48.0 : 0;
-                vid.play().catch((err) => {
-                    console.warn("Autoplay bloqué, clique sur Pause/Reprendre :", err);
-                });
-            };
-            if (vid.readyState >= 1) startAsAtOffset();
-            else vid.onloadedmetadata = startAsAtOffset;
+        const getSrc = (s) => {
+            if (!s) return "";
+            const raw = (s.as && s.as.trim()) || (s.url && s.url.trim()) || (s.link && s.link.trim()) || "";
+            return raw ? (duoBlobCache.get(raw) || raw) : "";
+        };
 
-            vid.onended = () => { vid.currentTime = 0; vid.play().catch(() => {}); };
-            vid.onerror = () => {
-                console.warn("Erreur vidéo as, passage au suivant...");
-                setTimeout(() => skipMontageClip(), 2000);
-            };
+        const directUrl = getSrc(item);
+        const isDirect = Boolean(directUrl);
 
-            mTimerInterval = setInterval(() => {
-                const now = Date.now();
-                const dt = (now - lastTick) / 1000;
-                lastTick = now;
+        let hasSwitched = false;
+        const nextTrack = () => {
+            if (hasSwitched) return;
+            hasSwitched = true;
+            clearAllMontageTimers();
+            if (activeVid) { activeVid.onended = null; activeVid.onseeked = null; activeVid.ontimeupdate = null; }
 
-                if (mPaused || vid.paused || vid.readyState < 3) return;
-
-                elapsed += dt;
-                bar.style.width = Math.min((elapsed / 15.0) * 100, 100) + '%';
-
-                if (phase === 1 && elapsed >= 10.0) {
-                    phase = 2;
-                    const target = getSafeRefrainTime(vid.duration);
-                    if (Math.abs(target - vid.currentTime) > 1.0) vid.currentTime = target;
-                }
-                if (elapsed >= 15.0) {
-                    clearInterval(mTimerInterval);
-                    vid.pause();
-                    montageIndex++;
-                    playMontageClip();
-                }
-            }, 50);
-        } 
-        // === CAS 2 : YOUTUBE ("yt") ===
-        else if (item.yt) {
-            vid.style.display = 'none';
-            vid.pause();
-
-            if (ytFrame) {
-                ytFrame.style.display = 'block';
-                ytFrame.style.opacity = '1';
-                ytFrame.style.width = '100%';
-                ytFrame.style.height = '100%';
+            // 🔥 SI ON EST SUR LE TOP 1 (DERNIER MORCEAU) : ON NE COUPE PAS, IL CONTINUE JUSQU'À SA FIN NATURELLE !
+            if (montageIndex >= rankedMontageList.length - 1) {
+                montageIndex++;
+                bar.style.width = '100%';
+                document.getElementById('m-title').innerText = `🏆 ${item.rank}.) ${item.title}`;
+                return;
             }
 
-            if (mYtReady && mYtPlayer) {
-                mYtPlayer.unMute();
-                mYtPlayer.setVolume(100);
-                mYtPlayer.loadVideoById({ videoId: item.yt.trim(), startSeconds: 48 });
+            if (isDirect) activeVid.pause();
+            else if (activeYt && typeof activeYt.pauseVideo === 'function') activeYt.pauseVideo();
 
-                mTimerInterval = setInterval(() => {
-                    const now = Date.now();
-                    const dt = (now - lastTick) / 1000;
-                    lastTick = now;
+            mIsDeckA = !mIsDeckA;
+            montageIndex++;
+            playMontageClip();
+        };
 
-                    const st = mYtPlayer.getPlayerState();
-                    if (st === 1) ytRestartLock = false;
-                    if (st === 0 && !ytRestartLock) { ytRestartLock = true; mYtPlayer.seekTo(0, true); mYtPlayer.playVideo(); }
-
-                    if (mPaused || st !== 1) return;
-
-                    elapsed += dt;
-                    bar.style.width = Math.min((elapsed / 15.0) * 100, 100) + '%';
-
-                    if (phase === 1 && elapsed >= 10.0) {
-                        phase = 2;
-                        const target = getSafeRefrainTime(mYtPlayer.getDuration());
-                        if (target === 0.0 || target >= 66.0) mYtPlayer.seekTo(target, true);
-                    }
-                    if (elapsed >= 15.0) {
-                        clearInterval(mTimerInterval);
-                        mYtPlayer.pauseVideo();
-                        montageIndex++;
-                        playMontageClip();
+        // Helper de préchargement du morceau suivant sur la platine en veille
+        const preloadStandby = () => {
+            if (!nextItem) return;
+            const nextDirect = getSrc(nextItem);
+            if (nextDirect) {
+                standbyVid.dataset.mIndex = String(montageIndex + 1);
+                standbyVid.src = nextDirect;
+                standbyVid.muted = false;
+                standbyVid.volume = 0;
+                standbyVid.onloadedmetadata = () => {
+                    standbyVid.onloadedmetadata = null;
+                    standbyVid.currentTime = (standbyVid.duration && standbyVid.duration > 49) ? 48.0 : 0;
+                };
+                standbyVid.load();
+            } else if (nextItem.yt && standbyYt && typeof standbyYt.loadVideoById === 'function') {
+                standbyYt.mute();
+                standbyYt.loadVideoById({ videoId: nextItem.yt.trim(), startSeconds: 48 });
+                clearInterval(mYtPreloadInterval);
+                mYtPreloadInterval = setInterval(() => {
+                    standbyYt.mute();
+                    if (standbyYt.getPlayerState() === YT.PlayerState.PLAYING) {
+                        clearInterval(mYtPreloadInterval);
+                        standbyYt.pauseVideo();
+                        standbyYt.seekTo(48, true);
                     }
                 }, 50);
-            } else {
-                // Secours si l'API YouTube met encore un peu de temps à charger
-                setTimeout(() => playMontageClip(), 300);
             }
-        } else {
-            setTimeout(() => skipMontageClip(), 1000);
+        };
+
+        // Helper du fondu sonore + visuel GPU (1.5s)
+        const triggerFadeOutToNext = () => {
+            if (hasSwitched || !nextItem) return;
+            mCrossfadeActive = true;
+            const nextDirect = getSrc(nextItem);
+
+            const fadeOutActive = (p) => {
+                if (isDirect) activeVid.volume = Math.max(0.20, 1.0 - (p * 0.80));
+                else if (activeYt) activeYt.setVolume(Math.floor(100 - (p * 80)));
+            };
+
+            if (nextDirect && standbyVid.src) {
+                standbyVid.muted = false;
+                standbyVid.volume = 0;
+                startMontageGpuFade(standbyVid);
+                standbyVid.play().catch(() => {});
+                let step = 0;
+                mCrossfadeInterval = setInterval(() => {
+                    if (mPaused) return;
+                    step++;
+                    let p = step / 15;
+                    fadeOutActive(p);
+                    standbyVid.volume = Math.min(1.0, p);
+                    if (step >= 15) clearInterval(mCrossfadeInterval);
+                }, 100);
+            } else if (nextItem.yt && standbyYt) {
+                clearInterval(mYtPreloadInterval);
+                standbyYt.setVolume(0);
+                standbyYt.unMute();
+                if (Math.abs((standbyYt.getCurrentTime?.() || 0) - 48) > 1.5) standbyYt.seekTo(48, true);
+                standbyYt.playVideo();
+
+                clearInterval(mYtConfirmInterval);
+                mYtConfirmInterval = setInterval(() => {
+                    if (mPaused || hasSwitched) { if (hasSwitched) clearInterval(mYtConfirmInterval); return; }
+                    if (standbyYt.getPlayerState() === YT.PlayerState.PLAYING) {
+                        clearInterval(mYtConfirmInterval);
+                        standbyYt.unMute();
+                        standbyYt.setVolume(0);
+                        startMontageGpuFade(standbyYtEl);
+
+                        let step = 0;
+                        mCrossfadeInterval = setInterval(() => {
+                            if (mPaused) return;
+                            step++;
+                            let p = step / 15;
+                            fadeOutActive(p);
+                            standbyYt.unMute();
+                            standbyYt.setVolume(Math.floor(p * 100));
+                            if (step >= 15) clearInterval(mCrossfadeInterval);
+                        }, 100);
+                    }
+                }, 50);
+            }
+        };
+
+        // =============================================================
+        // CAS 1 : ANISONGDB ("as")
+        // =============================================================
+        if (isDirect) {
+            if (activeYtEl) activeYtEl.style.display = 'none';
+            if (standbyYtEl) { standbyYtEl.style.display = 'block'; standbyYtEl.style.opacity = '0'; standbyYtEl.style.zIndex = '1'; }
+            if (activeYt && typeof activeYt.pauseVideo === 'function') activeYt.pauseVideo();
+
+            activeVid.style.display = 'block'; activeVid.style.zIndex = '2'; activeVid.style.opacity = '1';
+            standbyVid.style.display = 'block'; standbyVid.style.zIndex = '1'; standbyVid.style.opacity = '0';
+            activeVid.muted = false;
+            activeVid.volume = 1.0;
+
+            const alreadyPlaying = activeVid.dataset.mIndex === String(montageIndex) && !activeVid.paused;
+            if (!alreadyPlaying) {
+                if (activeVid.src !== directUrl) { activeVid.src = directUrl; activeVid.load(); }
+                const startAt48 = () => {
+                    activeVid.onloadedmetadata = null;
+                    activeVid.currentTime = (activeVid.duration && activeVid.duration > 49) ? 48.0 : 0;
+                    activeVid.play().catch(() => {});
+                };
+                if (activeVid.readyState >= 1) startAt48();
+                else activeVid.onloadedmetadata = startAt48;
+            }
+            activeVid.dataset.mIndex = String(montageIndex);
+
+            preloadStandby();
+
+            let clipStart = null;
+            let phase = 1;
+
+            const startPhase2AS = () => {
+                activeVid.onseeked = null;
+                phase = 2;
+                activeVid.play().catch(() => {});
+
+                let p2Elapsed = 0;
+                let p2LastTick = Date.now();
+                let p2FadeStarted = false;
+
+                clearInterval(mP2Interval);
+                mP2Interval = setInterval(() => {
+                    const now = Date.now();
+                    const dt = (now - p2LastTick) / 1000;
+                    p2LastTick = now;
+
+                    if (mPaused || (activeVid.paused && !activeVid.ended)) return;
+
+                    p2Elapsed += dt;
+                    bar.style.width = Math.min(((10.0 + p2Elapsed) / 17.0) * 100, 100) + '%';
+
+                    if (p2Elapsed >= 5.5 && !p2FadeStarted) {
+                        p2FadeStarted = true;
+                        triggerFadeOutToNext();
+                    }
+                    if (p2Elapsed >= 7.0) {
+                        clearInterval(mP2Interval);
+                        nextTrack();
+                    }
+                }, 50);
+            };
+
+            activeVid.onended = () => {
+                if (hasSwitched) return;
+                if (phase === 1 && clipStart !== null) clipStart = -(activeVid.duration - clipStart);
+                activeVid.currentTime = 0;
+                activeVid.play().catch(() => {});
+            };
+            activeVid.onerror = () => { setTimeout(() => skipMontageClip(), 1500); };
+
+            activeVid.ontimeupdate = () => {
+                if (phase === "loading" || activeVid.paused || activeVid.seeking || mPaused) return;
+                if (clipStart === null && activeVid.currentTime >= 47.5) clipStart = activeVid.currentTime;
+                if (clipStart === null) return;
+
+                const elapsed = activeVid.currentTime - clipStart;
+                if (phase === 1) {
+                    bar.style.width = Math.min((elapsed / 17.0) * 100, 58.8) + '%';
+                    if (elapsed >= 10.0) {
+                        phase = "loading";
+                        bar.style.width = '58.8%';
+                        const targetJump = getSafeRefrainTime(activeVid.duration);
+                        if (Math.abs(targetJump - activeVid.currentTime) < 1.0) startPhase2AS();
+                        else { activeVid.currentTime = targetJump; activeVid.onseeked = startPhase2AS; }
+                    }
+                }
+            };
+            return;
         }
+
+        // =============================================================
+        // CAS 2 : YOUTUBE ("yt")
+        // =============================================================
+        if (activeVid) { activeVid.style.display = 'none'; activeVid.pause(); }
+        if (standbyVid) { standbyVid.style.display = 'none'; standbyVid.pause(); }
+
+        if (activeYtEl) { activeYtEl.style.display = 'block'; activeYtEl.style.zIndex = '2'; activeYtEl.style.opacity = '1'; }
+        if (standbyYtEl) { standbyYtEl.style.display = 'block'; standbyYtEl.style.zIndex = '1'; standbyYtEl.style.opacity = '0'; }
+
+        if (activeYt && typeof activeYt.loadVideoById === 'function') {
+            activeYt.unMute();
+            activeYt.setVolume(100);
+            if (activeYt.getPlayerState() !== YT.PlayerState.PLAYING) {
+                activeYt.loadVideoById({ videoId: item.yt.trim(), startSeconds: 48 });
+            }
+        }
+
+        preloadStandby();
+
+        let totalElapsed = 0;
+        let lastTickTime = Date.now();
+        let hasJumpedRefrain = false;
+        let transitionStarted = false;
+        let ytRestartLock = false;
+
+        mTimerInterval = setInterval(() => {
+            const now = Date.now();
+            const dt = (now - lastTickTime) / 1000;
+            lastTickTime = now;
+
+            if (!activeYt || typeof activeYt.getPlayerState !== 'function') return;
+            const state = activeYt.getPlayerState();
+
+            if (state === YT.PlayerState.PLAYING) ytRestartLock = false;
+            if (state === YT.PlayerState.ENDED && !ytRestartLock) {
+                ytRestartLock = true;
+                activeYt.seekTo(0, true);
+                activeYt.playVideo();
+            }
+
+            if (mPaused || state === YT.PlayerState.PAUSED || (state !== YT.PlayerState.PLAYING && !transitionStarted)) return;
+
+            totalElapsed += dt;
+            bar.style.width = Math.min((totalElapsed / 17.0) * 100, 100) + '%';
+
+            if (totalElapsed >= 10.0 && !hasJumpedRefrain) {
+                hasJumpedRefrain = true;
+                const dur = activeYt.getDuration ? activeYt.getDuration() : 999;
+                const targetJump = getSafeRefrainTime(dur);
+                if (targetJump === 0.0 || targetJump >= 66.0) activeYt.seekTo(targetJump, true);
+            }
+
+            if (totalElapsed >= 15.5 && !transitionStarted && nextItem) {
+                transitionStarted = true;
+                triggerFadeOutToNext();
+            }
+
+            if (totalElapsed >= 17.0) {
+                clearInterval(mTimerInterval);
+                clearInterval(mCrossfadeInterval);
+                nextTrack();
+            }
+        }, 50);
     }
 
     function toggleMontagePause() {
-        const vid = document.getElementById('m-vid');
+        const deckA = document.getElementById('m-deck-a');
+        const deckB = document.getElementById('m-deck-b');
+        const ytElA = mYtPlayerA?.getIframe?.() || document.getElementById('m-yt-a');
+        const ytElB = mYtPlayerB?.getIframe?.() || document.getElementById('m-yt-b');
         const btn = document.getElementById('m-pause-btn');
-        mPaused = !mPaused;
-        if (mPaused) {
-            vid.pause();
-            if (mYtReady && mYtPlayer) mYtPlayer.pauseVideo();
+
+        if (!mPaused) {
+            mPaused = true;
+            mPausedDecks = { a: false, b: false, ytA: false, ytB: false };
+
+            if (deckA && !deckA.paused && !deckA.ended) { mPausedDecks.a = true; deckA.pause(); }
+            if (deckB && !deckB.paused && !deckB.ended) { mPausedDecks.b = true; deckB.pause(); }
+
+            if (mYtPlayerA && typeof mYtPlayerA.getPlayerState === 'function') {
+                const stA = mYtPlayerA.getPlayerState();
+                const visA = ytElA && (ytElA.style.zIndex === '2' || ytElA.style.zIndex === '3');
+                if ((stA === 1 || stA === 3) && (visA || mCrossfadeActive)) { mPausedDecks.ytA = true; mYtPlayerA.pauseVideo(); }
+            }
+            if (mYtPlayerB && typeof mYtPlayerB.getPlayerState === 'function') {
+                const stB = mYtPlayerB.getPlayerState();
+                const visB = ytElB && (ytElB.style.zIndex === '2' || ytElB.style.zIndex === '3');
+                if ((stB === 1 || stB === 3) && (visB || mCrossfadeActive)) { mPausedDecks.ytB = true; mYtPlayerB.pauseVideo(); }
+            }
+
+            [deckA, deckB, ytElA, ytElB].forEach(el => {
+                if (el && el.style.zIndex === '3') {
+                    const currOp = getComputedStyle(el).opacity;
+                    el.style.transition = 'none';
+                    el.style.opacity = currOp;
+                }
+            });
             btn.innerText = "▶️ Reprendre";
         } else {
-            if (vid.style.display === 'block') vid.play().catch(() => {});
-            else if (mYtReady && mYtPlayer) mYtPlayer.playVideo();
+            mPaused = false;
+            if (mPausedDecks.a && deckA) deckA.play().catch(() => {});
+            if (mPausedDecks.b && deckB) deckB.play().catch(() => {});
+            if (mPausedDecks.ytA && mYtPlayerA) mYtPlayerA.playVideo();
+            if (mPausedDecks.ytB && mYtPlayerB) mYtPlayerB.playVideo();
+
+            [deckA, deckB, ytElA, ytElB].forEach(el => {
+                if (el && el.style.zIndex === '3' && parseFloat(el.style.opacity) < 1) {
+                    el.style.transition = 'opacity 1s linear';
+                    el.style.opacity = '1';
+                }
+            });
+            mPausedDecks = { a: false, b: false, ytA: false, ytB: false };
             btn.innerText = "⏸️ Pause";
         }
     }
 
+    function resetAllMontageDecks() {
+        clearAllMontageTimers();
+        ['m-deck-a', 'm-deck-b'].forEach(id => {
+            const v = document.getElementById(id);
+            if (v) { v.onended = null; v.pause(); v.dataset.mIndex = ""; }
+        });
+        if (mYtPlayerA && typeof mYtPlayerA.pauseVideo === 'function') mYtPlayerA.pauseVideo();
+        if (mYtPlayerB && typeof mYtPlayerB.pauseVideo === 'function') mYtPlayerB.pauseVideo();
+    }
+
     function prevMontageClip() {
-        if (montageIndex > 0) { montageIndex--; playMontageClip(); }
+        if (montageIndex > 0) {
+            resetAllMontageDecks();
+            montageIndex = Math.min(montageIndex - 1, rankedMontageList.length - 1);
+            playMontageClip();
+        }
     }
 
     function skipMontageClip() {
+        resetAllMontageDecks();
         montageIndex++;
         playMontageClip();
     }

@@ -372,7 +372,7 @@
         const categoryGroup = document.getElementById('category-group');
         const sizeSelect = document.getElementById('tournament-size-select');
 
-        // 2. Logique de contenu
+        // 2. Logique de contenu selon le mode
         if (mode === 'TOP') {
             singleGroup.style.display = 'block';
             yearGroup.style.display = 'none';
@@ -411,7 +411,21 @@
                 select.add(new Option(season.name, season.id));
             });
         } 
-        else { // STANDARD
+        // 🔥 AJOUTÉ : LE BLOC POUR LE MODE DUO (AUTORISE TOUTES LES ANNÉES ET SAISONS !)
+        else if (mode === 'DUO') {
+            singleGroup.style.display = 'block';
+            yearGroup.style.display = 'none';
+            categoryGroup.style.display = 'block';
+            sizeSelect.innerHTML = `<option value="64">64 Participants</option><option value="32">32 Participants</option><option value="16">16 Participants</option>`;
+
+            select.innerHTML = '';
+            // On affiche TOUTES les saisons et TOUTES les années (sauf les duels male_vs_female)
+            presetSeasons.filter(s => !s.id.startsWith('male_vs_female')).forEach(season => {
+                select.add(new Option(season.name, season.id));
+            });
+            select.add(new Option("Uploader votre fichier JSON", "custom"));
+        }
+        else { // STANDARD (Tournoi Classique)
             singleGroup.style.display = 'block';
             yearGroup.style.display = 'none';
             categoryGroup.style.display = 'block';
@@ -430,10 +444,8 @@
         }
 
         updateTournamentSizeOptions();
-        onSeasonChange(); // Force la mise à jour des données
+        onSeasonChange();
         updateCountLabel();
-
-        
     }
 
     // Helper : Vérifie si un fichier commence par "année" ou "annee"
