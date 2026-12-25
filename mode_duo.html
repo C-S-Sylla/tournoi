@@ -226,6 +226,11 @@
             <button id="host-start-btn" onclick="hostStartRating()" disabled style="width:100%; max-width:400px; background:var(--green); font-size:1.2rem;">
                 En attente du Joueur 2... ⏳
             </button>
+                    <div id="host-async-container" style="width:100%; max-width:400px; margin-top:12px;">
+            <button onclick="startAsyncHostRating()" style="background:#f59e0b; color:#000; font-weight:bold; width:100%; font-size:1rem; padding:12px;">
+                Noter en différé
+            </button>
+        </div>
             <button onclick="leaveLobby()" style="background:#ef4444; padding:10px 20px; font-size:0.9rem;">
                 ❌ Annuler / Quitter le salon
             </button>
@@ -271,8 +276,25 @@
 <div id="screen-waiting-reveal" class="screen">
     <div class="box" style="text-align:center; padding:50px 20px;">
         <h1 style="color:#38bdf8;">🔒 Tes notes sont enregistrées !</h1>
-        <p style="font-size:1.2rem; color:#e2e8f0;" id="waiting-msg">En attente que ton partenaire termine ses notations...</p>
-        <p style="color:#94a3b8;">Le montage du classement démarrera automatiquement dès que vous aurez tous les deux fini !</p>
+        
+        <!-- Affichage classique en temps réel -->
+        <div id="sync-waiting-box">
+            <p style="font-size:1.2rem; color:#e2e8f0;" id="waiting-msg">En attente...</p>
+            <p style="color:#94a3b8;">Le montage du classement démarrera automatiquement dès que vous aurez tous les deux fini !</p>
+        </div>
+
+        <!-- Affichage spécifique pour la fin de la partie en différé (Hôte) -->
+        <div id="async-host-box" style="display:none; max-width:550px; margin:20px auto 0 auto; background:#0f172a; padding:20px; border-radius:12px; border:2px solid #10b981;">
+            <p style="color:#10b981; font-weight:bold; font-size:1.1rem; margin-top:0;">
+                ✉️ Envoie ce lien au Joueur 2 pour qu'il note à son tour :
+            </p>
+            <button id="btn-copy-async-link" onclick="copyAsyncInviteLink()" style="background:#10b981; width:100%; padding:14px; font-size:1.1rem; margin-bottom:10px;">
+                📋 Copier le lien pour le Joueur 2
+            </button>
+            <p style="color:#94a3b8; font-size:0.85rem; margin-bottom:0;">
+                Dès qu'il aura fini, il aura la vidéo et t'enverra le lien final pour que tu puisses la regarder aussi !
+            </p>
+        </div>
     </div>
 </div>
 
@@ -288,6 +310,7 @@
             <button onclick="skipMontageClip()" style="background:#6366f1;">⏭️ Suivant</button>
             <button onclick="toggleMontageFullScreen()" style="background:#334155;">🖥️ Plein écran</button>
             <button onclick="window.location.href='index.html'" style="background:#475569;">🏠 Menu</button>
+            <button id="btn-share-final-duo" onclick="copyDuoResultLink()" style="background:#10b981; display:none;">🔗 Envoyer la vidéo au Joueur 1</button>
         </div>
     </div>
 
@@ -327,6 +350,60 @@
 <script src="https://www.youtube.com/iframe_api"></script>
 
 <script>
+
+    // ==========================================
+    // DÉTECTION AUTOMATIQUE DES LIENS DE SEED / DUO
+    // ==========================================
+    (async function checkUrlForDuoInvite() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const joinAsyncCode = urlParams.get('join_async');
+
+        if (joinAsyncCode) {
+            // Empêche le reste de charger en arrière-plan pendant la connexion
+            window.addEventListener('DOMContentLoaded', async () => {
+                roomCode = joinAsyncCode;
+                myRole = 'p2';
+                console.log("🔗 [Rejoindre en Différé] Connexion au salon :", roomCode);
+
+                try {
+                    const snap = await db.ref(`rooms/${roomCode}`).get();
+                    if (!snap.exists()) {
+                        alert("⚠️ Ce salon n'existe plus ou a été supprimé !");
+                        return window.location.href = 'mode_duo.html';
+                    }
+
+                    const room = snap.val();
+                    roomSongs = room.songs || [];
+
+                    const myName = localStorage.getItem('duoMyName') || "JOUEUR 2";
+                    
+                    // Enregistre le Joueur 2 sur Firebase
+                    await db.ref(`rooms/${roomCode}/players/p2`).set({
+                        name: myName,
+                        avatar: localStorage.getItem('duoMyAvatar') || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%231e293b' width='100' height='100'/%3E%3Ctext x='50' y='65' font-size='48' text-anchor='middle' fill='%2394a3b8'%3E%F0%9F%91%A4%3C/text%3E%3C/svg%3E",
+                        progress: 0,
+                        done: false,
+                        scores: {}
+                    });
+
+                    await db.ref(`rooms/${roomCode}`).update({
+                        status: "rating",
+                        isAsync: true
+                    });
+
+                    // Lance immédiatement la notation pour le Joueur 2 !
+                    rateIndex = 0;
+                    myScores = {};
+                    showScreen('screen-rating');
+                    renderRatingSong();
+                    listenToRoom();
+                } catch (err) {
+                    console.error("Erreur de connexion au salon :", err);
+                    alert("Erreur : " + err.message);
+                }
+            });
+        }
+    })();
     // =========================================================================
     // CONFIGURATION FIREBASE (Ton projet duo-tournoi)
     // =========================================================================
@@ -342,6 +419,82 @@
     };
 
     firebase.initializeApp(firebaseConfig);
+
+    // ==========================================
+    // 0. DÉMARRAGE ET GESTION DES LIENS PARTAGÉS (ASYNC)
+    // ==========================================
+    window.onload = async () => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const joinAsyncCode = urlParams.get('join_async');
+        const viewDuoCode = urlParams.get('view_duo');
+
+        // A. Si le Joueur 1 (Hôte) ouvre le lien final envoyé par le Joueur 2
+        if (viewDuoCode) {
+            roomCode = viewDuoCode;
+            try {
+                const snap = await db.ref(`rooms/${roomCode}`).get();
+                if (snap.exists()) {
+                    const room = snap.val();
+                    rankedMontageList = room.songs || [];
+                    prepareAndLaunchMontage(room.songs, room.players.p1, room.players.p2);
+                    return;
+                } else {
+                    alert("Partie finale introuvable !");
+                }
+            } catch(e) {
+                console.error(e);
+            }
+        }
+
+        // B. Si le Joueur 2 ouvre le lien d'invitation en différé (?join_async=...)
+        if (joinAsyncCode) {
+            roomCode = joinAsyncCode;
+            myRole = 'p2';
+            isAsyncMode = true;
+
+            console.log("🔗 [Rejoindre en Différé] Connexion au salon :", roomCode);
+
+            try {
+                const snap = await db.ref(`rooms/${roomCode}`).get();
+                if (!snap.exists()) {
+                    alert("⚠️ Ce salon n'existe plus ou a été supprimé !");
+                    return window.location.href = 'mode_duo.html';
+                }
+
+                const room = snap.val();
+                roomSongs = room.songs || [];
+
+                const myName = localStorage.getItem('duoMyName') || prompt("Entre ton pseudo (Joueur 2) :") || "JOUEUR 2";
+                localStorage.setItem('duoMyName', myName);
+
+                // Enregistre le Joueur 2 sur Firebase
+                await db.ref(`rooms/${roomCode}/players/p2`).set({
+                    name: myName,
+                    avatar: myAvatarData,
+                    progress: 0,
+                    done: false,
+                    scores: {}
+                });
+
+                await db.ref(`rooms/${roomCode}`).update({
+                    status: "rating",
+                    isAsync: true
+                });
+
+                // Lance immédiatement la notation pour le Joueur 2 !
+                rateIndex = 0;
+                myScores = {};
+                showScreen('screen-rating');
+                renderRatingSong();
+                listenToRoom();
+            } catch (err) {
+                console.error("Erreur de connexion au salon :", err);
+                alert("Erreur : " + err.message);
+            }
+            return; // Stoppe le chargement normal
+        }
+    };
+
     const db = firebase.database();
 
     // Avatars par défaut (SVG local = ne casse jamais)
@@ -416,6 +569,11 @@
             });
         } else {
             playMontageClip();
+        }
+
+        if (isAsyncMode && myRole === 'p2') {
+            const shareBtn = document.getElementById('btn-share-final-duo');
+            if (shareBtn) shareBtn.style.display = 'inline-block';
         }
     }
 
@@ -904,12 +1062,15 @@
                         renderRatingSong();
                     }
                 } else {
-                    // Bloqué sur l'écran d'attente tant que preparing_montage n'est pas actif
-                    if (!isPreparingMontage) {
+                    // 🔥 SI C'EST L'HÔTE EN DIFFÉRÉ : AFFICHE LE LIEN AU LIEU DE "EN ATTENTE..."
+                    if ((isAsyncMode || room.isAsync) && myRole === 'p1' && !p2Finished) {
+                        showAsyncHostLink();
+                    } else if (!isPreparingMontage) {
                         showScreen('screen-waiting-reveal');
-                        if (other) {
+                        const msgEl = document.getElementById('waiting-msg');
+                        if (msgEl && other) {
                             const currentQ = Math.min(otherProg + 1, total);
-                            document.getElementById('waiting-msg').innerText = otherFinished
+                            msgEl.innerText = otherFinished
                                 ? `✅ ${other.name} a aussi terminé ! Préparation du montage...`
                                 : `En attente de ${other.name}... (${other.name} note la vidéo ${currentQ} / ${total})`;
                         }
@@ -988,12 +1149,19 @@
                 progress: safeProgress
             };
 
-            // RÈGLE 1 : Verrouillage local immédiat et définitif dès le dernier clic !
+            // DÈS LE DERNIER CLIC : VERROUILLAGE ET AFFICHAGE DU LIEN DIFFÉRÉ POUR J1
             if (isLast) {
                 myFinished = true;
                 rateIndex = roomSongs.length; // Empêche tout retour dans la notation
                 document.getElementById('rate-player-box').innerHTML = "";
-                showScreen('screen-waiting-reveal'); // Affiche tout de suite l'attente sans flash
+                
+                // Si c'est l'hôte en mode différé, on affiche son lien d'invitation pour J2
+                if (isAsyncMode && myRole === 'p1') {
+                    showAsyncHostLink();
+                } else {
+                    showScreen('screen-waiting-reveal');
+                }
+
                 updates.isFinished = true;
                 updates.done = true;
             }
@@ -1076,7 +1244,10 @@
     function renderRatingSong() {
         const song = roomSongs[rateIndex];
         document.getElementById('rating-counter').innerText = `Vidéo ${rateIndex + 1} / ${roomSongs.length}`;
-        document.getElementById('rate-title').innerText = `${song.title} (${song.type})`;
+        const typeStr = (song.type || "").toUpperCase();
+        document.getElementById('rate-title').innerText = (song.title.toUpperCase().includes(`(${typeStr})`)) 
+            ? song.title 
+            : `${song.title} (${typeStr})`;
 
         const box = document.getElementById('rate-player-box');
         if (song.as) {
@@ -1601,6 +1772,94 @@
         const st = document.getElementById('montage-stage');
         if (!document.fullscreenElement) st.requestFullscreen().catch(() => {});
         else document.exitFullscreen();
+    }
+
+    let isAsyncMode = false;
+
+    // 1. L'HÔTE CHOISIT DE JOUER EN DIFFÉRÉ
+    async function startAsyncHostRating() {
+        if (myRole !== 'p1') return;
+        isAsyncMode = true;
+
+        // Annule la suppression automatique à la déconnexion pour que la salle reste vivante sur Firebase
+        db.ref(`rooms/${roomCode}`).onDisconnect().cancel();
+        
+        await db.ref(`rooms/${roomCode}`).update({
+            isAsync: true,
+            status: "rating"
+        });
+
+        rateIndex = 0;
+        myScores = {};
+        showScreen('screen-rating');
+        renderRatingSong();
+    }
+
+    // 2. LIEN D'INVITATION ENVOYÉ PAR L'HÔTE AU JOUEUR 2
+    function copyAsyncInviteLink() {
+        let baseUrl = window.location.href.split('?')[0];
+        const link = `${baseUrl}?join_async=${roomCode}`;
+        
+        navigator.clipboard.writeText(link).then(() => {
+            const btn = document.getElementById('btn-copy-async-link');
+            btn.innerText = "✅ Lien copié ! Envoie-le au Joueur 2";
+            setTimeout(() => { btn.innerText = "📋 Copier le lien pour le Joueur 2"; }, 3000);
+        }).catch(() => {
+            prompt("Copie ce lien pour le Joueur 2 :", link);
+        });
+    }
+
+    // 3. LIEN DU RÉSULTAT FINAL ENVOYÉ PAR LE JOUEUR 2 À L'HÔTE
+    function copyDuoResultLink() {
+        let baseUrl = window.location.href.split('?')[0];
+        const link = `${baseUrl}?view_duo=${roomCode}`;
+
+        navigator.clipboard.writeText(link).then(() => {
+            const btn = document.getElementById('btn-share-final-duo');
+            btn.innerText = "✅ Lien copié ! Envoie-le au Joueur 1";
+            setTimeout(() => { btn.innerText = "🔗 Envoyer la vidéo au Joueur 1"; }, 3000);
+        }).catch(() => {
+            prompt("Envoie ce lien au Joueur 1 :", link);
+        });
+    }
+
+    // AFFICHE LE LIEN DIRECT DANS LA BOÎTE D'ATTENTE DE L'HÔTE
+    function showAsyncHostLink() {
+        showScreen('screen-waiting-reveal');
+        const box = document.querySelector('#screen-waiting-reveal .box');
+        if (!box) return;
+
+        let baseUrl = window.location.href.split('?')[0];
+        const link = `${baseUrl}?join_async=${roomCode}`;
+
+        box.innerHTML = `
+            <h1 style="color:#38bdf8;">🎉 Tes notes sont enregistrées !</h1>
+            <p style="color:#10b981; font-weight:bold; font-size:1.2rem; margin:15px 0;">
+                ✉️ Envoie ce lien au Joueur 2 pour qu'il note à son tour :
+            </p>
+            <div style="margin:20px auto; max-width:500px;">
+                <input type="text" id="async-link-input" value="${link}" readonly style="text-align:center; font-size:0.95rem; margin-bottom:12px; background:#0f172a; color:#38bdf8; border:2px solid #38bdf8; padding:12px; border-radius:8px; width:100%; box-sizing:border-box;">
+                <button id="btn-copy-async-link" onclick="copyAsyncInviteLink()" style="background:#10b981; width:100%; padding:14px; font-size:1.1rem; border-radius:8px; font-weight:bold; cursor:pointer; border:none; color:white;">
+                    📋 Copier le lien pour le Joueur 2
+                </button>
+            </div>
+            <p style="color:#94a3b8; font-size:0.85rem;">
+                Dès que le Joueur 2 aura fini ses 5 notes, il recevra la vidéo du montage et t'enverra le lien final pour la regarder !
+            </p>
+        `;
+    }
+
+    function copyAsyncInviteLink() {
+        const input = document.getElementById('async-link-input');
+        const link = input ? input.value : `${window.location.href.split('?')[0]}?join_async=${roomCode}`;
+        
+        navigator.clipboard.writeText(link).then(() => {
+            const btn = document.getElementById('btn-copy-async-link');
+            if (btn) btn.innerText = "✅ Lien copié ! Envoie-le au Joueur 2";
+            setTimeout(() => { if (btn) btn.innerText = "📋 Copier le lien pour le Joueur 2"; }, 3000);
+        }).catch(() => {
+            prompt("Copie ce lien pour le Joueur 2 :", link);
+        });
     }
 </script>
 </body>
