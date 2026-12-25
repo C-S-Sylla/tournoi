@@ -301,16 +301,20 @@
 <!-- ========================================================= -->
 <!-- ÉCRAN 5 : MONTAGE FINAL (VIDÉO + SIDEBAR + AVERAGE)       -->
 <!-- ========================================================= -->
-<div id="screen-montage" class="screen" style="max-width:1300px;">
+    <div id="screen-montage" class="screen" style="max-width:1300px;">
     <div class="top-header">
-        <h2 style="margin:0; color:#10b981;">🎬 RÉVÉLATION DU CLASSEMENT DUO</h2>
+        <h2 style="margin:0; color:#10b981;">🎬 RÉVÉLATION</h2>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <button onclick="prevMontageClip()" style="background:#475569;">⏮️ Précédent</button>
+            <!-- 🔥 AJOUTE CE BOUTON DIRECTEMENT DANS LE HTML : -->
+            <button id="btn-share-final-duo" onclick="copyDuoResultLink()" style="background:#10b981; display:none;">
+                🔗 Copier le lien final pour l'Hôte
+            </button>
+
+            <button onclick="prevMontageClip()" style="background:#475569;">⏮️</button>
             <button id="m-pause-btn" onclick="toggleMontagePause()" style="background:#3b82f6;">⏸️ Pause</button>
-            <button onclick="skipMontageClip()" style="background:#6366f1;">⏭️ Suivant</button>
-            <button onclick="toggleMontageFullScreen()" style="background:#334155;">🖥️ Plein écran</button>
-            <button onclick="window.location.href='index.html'" style="background:#475569;">🏠 Menu</button>
-            <button id="btn-share-final-duo" onclick="copyDuoResultLink()" style="background:#10b981; display:none;">🔗 Envoyer la vidéo au Joueur 1</button>
+            <button onclick="skipMontageClip()" style="background:#6366f1;">⏭️</button>
+            <button onclick="toggleMontageFullScreen()" style="background:#334155;">🖥️</button>
+            <button onclick="window.location.href='index.html'" style="background:#475569;">🏠</button>
         </div>
     </div>
 
@@ -354,56 +358,7 @@
     // ==========================================
     // DÉTECTION AUTOMATIQUE DES LIENS DE SEED / DUO
     // ==========================================
-    (async function checkUrlForDuoInvite() {
-        const urlParams = new URLSearchParams(window.location.search);
-        const joinAsyncCode = urlParams.get('join_async');
-
-        if (joinAsyncCode) {
-            // Empêche le reste de charger en arrière-plan pendant la connexion
-            window.addEventListener('DOMContentLoaded', async () => {
-                roomCode = joinAsyncCode;
-                myRole = 'p2';
-                console.log("🔗 [Rejoindre en Différé] Connexion au salon :", roomCode);
-
-                try {
-                    const snap = await db.ref(`rooms/${roomCode}`).get();
-                    if (!snap.exists()) {
-                        alert("⚠️ Ce salon n'existe plus ou a été supprimé !");
-                        return window.location.href = 'mode_duo.html';
-                    }
-
-                    const room = snap.val();
-                    roomSongs = room.songs || [];
-
-                    const myName = localStorage.getItem('duoMyName') || "JOUEUR 2";
-                    
-                    // Enregistre le Joueur 2 sur Firebase
-                    await db.ref(`rooms/${roomCode}/players/p2`).set({
-                        name: myName,
-                        avatar: localStorage.getItem('duoMyAvatar') || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%231e293b' width='100' height='100'/%3E%3Ctext x='50' y='65' font-size='48' text-anchor='middle' fill='%2394a3b8'%3E%F0%9F%91%A4%3C/text%3E%3C/svg%3E",
-                        progress: 0,
-                        done: false,
-                        scores: {}
-                    });
-
-                    await db.ref(`rooms/${roomCode}`).update({
-                        status: "rating",
-                        isAsync: true
-                    });
-
-                    // Lance immédiatement la notation pour le Joueur 2 !
-                    rateIndex = 0;
-                    myScores = {};
-                    showScreen('screen-rating');
-                    renderRatingSong();
-                    listenToRoom();
-                } catch (err) {
-                    console.error("Erreur de connexion au salon :", err);
-                    alert("Erreur : " + err.message);
-                }
-            });
-        }
-    })();
+    
     // =========================================================================
     // CONFIGURATION FIREBASE (Ton projet duo-tournoi)
     // =========================================================================
@@ -423,75 +378,74 @@
     // ==========================================
     // 0. DÉMARRAGE ET GESTION DES LIENS PARTAGÉS (ASYNC)
     // ==========================================
+    // --- DÉMARRAGE UNIFIÉ ET PROPRE ---
     window.onload = async () => {
         const urlParams = new URLSearchParams(window.location.search);
         const joinAsyncCode = urlParams.get('join_async');
-        const viewDuoCode = urlParams.get('view_duo');
+        const viewDuoCode = urlParams.get('view_final');
 
-        // A. Si le Joueur 1 (Hôte) ouvre le lien final envoyé par le Joueur 2
+        // 1. CAS : L'HÔTE OUVRE LE LIEN FINAL (RÉVÉLATION MONTAGE)
         if (viewDuoCode) {
             roomCode = viewDuoCode;
-            try {
-                const snap = await db.ref(`rooms/${roomCode}`).get();
-                if (snap.exists()) {
-                    const room = snap.val();
-                    rankedMontageList = room.songs || [];
-                    prepareAndLaunchMontage(room.songs, room.players.p1, room.players.p2);
-                    return;
-                } else {
-                    alert("Partie finale introuvable !");
-                }
-            } catch(e) {
-                console.error(e);
+            console.log("🎬 [Lien Final] Récupération du montage...");
+            const snap = await db.ref(`rooms/${roomCode}`).get();
+            if (snap.exists()) {
+                const room = snap.val();
+                rankedMontageList = room.songs || [];
+                prepareAndLaunchMontage(room.songs, room.players.p1, room.players.p2);
+            } else {
+                alert("Partie introuvable !");
             }
+            return;
         }
 
-        // B. Si le Joueur 2 ouvre le lien d'invitation en différé (?join_async=...)
+        // 2. CAS : LE JOUEUR 2 OUVRE LE LIEN D'INVITATION (DIFFÉRÉ)
         if (joinAsyncCode) {
             roomCode = joinAsyncCode;
             myRole = 'p2';
             isAsyncMode = true;
-
-            console.log("🔗 [Rejoindre en Différé] Connexion au salon :", roomCode);
+            console.log("🔗 [Rejoindre en Différé] Connexion :", roomCode);
 
             try {
                 const snap = await db.ref(`rooms/${roomCode}`).get();
                 if (!snap.exists()) {
-                    alert("⚠️ Ce salon n'existe plus ou a été supprimé !");
+                    alert("⚠️ Salon inexistant !");
                     return window.location.href = 'mode_duo.html';
                 }
 
                 const room = snap.val();
                 roomSongs = room.songs || [];
 
-                const myName = localStorage.getItem('duoMyName') || prompt("Entre ton pseudo (Joueur 2) :") || "JOUEUR 2";
+                const myName = localStorage.getItem('duoMyName') || prompt("Entre ton pseudo :") || "JOUEUR 2";
                 localStorage.setItem('duoMyName', myName);
 
-                // Enregistre le Joueur 2 sur Firebase
-                await db.ref(`rooms/${roomCode}/players/p2`).set({
+                await db.ref(`rooms/${roomCode}/players/p2`).update({
                     name: myName,
                     avatar: myAvatarData,
                     progress: 0,
                     done: false,
+                    isFinished: false,
                     scores: {}
                 });
 
-                await db.ref(`rooms/${roomCode}`).update({
-                    status: "rating",
-                    isAsync: true
-                });
+                await db.ref(`rooms/${roomCode}`).update({ status: "rating", isAsync: true });
 
-                // Lance immédiatement la notation pour le Joueur 2 !
-                rateIndex = 0;
-                myScores = {};
+                rateIndex = 0; myScores = {};
                 showScreen('screen-rating');
                 renderRatingSong();
                 listenToRoom();
-            } catch (err) {
-                console.error("Erreur de connexion au salon :", err);
-                alert("Erreur : " + err.message);
+                return;
+            } catch (err) { alert("Erreur : " + err.message); }
+        } 
+        
+        // 3. CAS : LANCEMENT NORMAL (HÔTE CRÉATEUR)
+        else {
+            const stored = localStorage.getItem('tournamentParticipants');
+            if (stored) {
+                currentList = JSON.parse(stored);
+                updateDisplay();
+                startBackgroundPreloadAll();
             }
-            return; // Stoppe le chargement normal
         }
     };
 
@@ -526,56 +480,6 @@
 
     let ytApiLoaded = false;
 
-    
-
-    function prepareAndLaunchMontage(songs, p1, p2) {
-        document.getElementById('m-p1-name').innerText = p1.name;
-        document.getElementById('m-p1-avatar').src = p1.avatar || DEFAULT_AVATAR;
-        document.getElementById('m-p2-name').innerText = p2.name;
-        document.getElementById('m-p2-avatar').src = p2.avatar || DEFAULT_AVATAR;
-
-        rankedMontageList = songs.map((song, idx) => {
-            const s1 = parseFloat(p1.scores?.[idx] ?? 0);
-            const s2 = parseFloat(p2.scores?.[idx] ?? 0);
-            const avg = (s1 + s2) / 2;
-            return { ...song, s1: s1.toFixed(1), s2: s2.toFixed(1), avgNum: avg, avgStr: avg.toFixed(2) };
-        });
-
-        rankedMontageList.sort((a, b) => a.avgNum - b.avgNum);
-        const total = rankedMontageList.length;
-        rankedMontageList.forEach((item, i) => { item.rank = total - i; });
-
-        montageIndex = 0;
-        showScreen('screen-montage');
-
-        // Crée le lecteur YouTube maintenant que #screen-montage est visible !
-        const hasYt = rankedMontageList.some(s => Boolean(s.yt && s.yt.trim()));
-        if (hasYt && ytApiLoaded && !mYtPlayer) {
-            const ytEl = document.getElementById('m-yt');
-            if (ytEl) ytEl.style.display = 'block';
-            mYtPlayer = new YT.Player('m-yt', {
-                width: '100%',
-                height: '100%',
-                playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
-                events: {
-                    'onReady': () => { mYtReady = true; playMontageClip(); },
-                    'onError': (e) => {
-                        console.warn("Vidéo YouTube indisponible (" + e.data + "), suivant...");
-                        if (document.getElementById('screen-montage').classList.contains('active')) {
-                            setTimeout(() => skipMontageClip(), 2000);
-                        }
-                    }
-                }
-            });
-        } else {
-            playMontageClip();
-        }
-
-        if (isAsyncMode && myRole === 'p2') {
-            const shareBtn = document.getElementById('btn-share-final-duo');
-            if (shareBtn) shareBtn.style.display = 'inline-block';
-        }
-    }
 
     function showScreen(id) {
         document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -1045,12 +949,11 @@
                     `🔒 Notes secrètes | ${other.name} : ${otherProg} / ${total}`;
             }
 
-            // === ÉTAT 1 : "rating" ===
+// === ÉTAT 1 : "rating" ===
             if (room.status === "rating") {
                 db.ref(`rooms/${roomCode}`).onDisconnect().cancel();
                 db.ref(`rooms/${roomCode}/players/p2`).onDisconnect().cancel();
 
-                // RÈGLE 3 : Si j'ai fini localement (myFinished), on ignore les vieux paquets qui diraient le contraire
                 const iAmFinished = myFinished || (myRole === 'p1' ? p1Finished : p2Finished);
                 if (iAmFinished) myFinished = true;
 
@@ -1062,7 +965,15 @@
                         renderRatingSong();
                     }
                 } else {
-                    // 🔥 SI C'EST L'HÔTE EN DIFFÉRÉ : AFFICHE LE LIEN AU LIEU DE "EN ATTENTE..."
+                    // 🔥 SI C'EST LE JOUEUR 2 EN DIFFÉRÉ ET QU'IL A FINI : IL LANCE SA VIDÉO TOUT SEUL !
+                    if (room.isAsync && myRole === 'p2' && p2Finished) {
+                        montageStarted = true;
+                        showScreen('screen-montage');
+                        prepareAndLaunchMontage(roomSongs, p2, p1); // J2 regarde son montage avec ses notes
+                        return;
+                    }
+
+                    // Si c'est l'hôte (p1) et qu'il est en différé
                     if ((isAsyncMode || room.isAsync) && myRole === 'p1' && !p2Finished) {
                         showAsyncHostLink();
                     } else if (!isPreparingMontage) {
@@ -1077,8 +988,8 @@
                     }
                 }
 
-                // RÈGLE 2 : L'hôte ne passe en "preparing_montage" qu'UNE SEULE FOIS
-                if (myRole === 'p1' && p1Finished && p2Finished && !sentPreparing) {
+                // L'hôte passe en preparing_montage uniquement en mode direct (pas en différé)
+                if (myRole === 'p1' && p1Finished && p2Finished && !sentPreparing && !room.isAsync) {
                     sentPreparing = true;
                     db.ref(`rooms/${roomCode}`).update({ status: "preparing_montage" });
                 }
@@ -1252,9 +1163,18 @@
         const box = document.getElementById('rate-player-box');
         if (song.as) {
             box.innerHTML = `<video src="${song.as}" controls autoplay playsinline></video>`;
-        } else if (song.yt) {
-            box.innerHTML = `<iframe src="https://www.youtube.com/embed/${song.yt.trim()}?autoplay=1" allow="autoplay" allowfullscreen></iframe>`;
-        } else {
+        // Remplace le bloc YouTube dans renderRatingSong() :
+} else if (song.yt) {
+    // Utilise une simple iframe avec paramètres "autoplay" et "rel=0"
+    box.innerHTML = `
+        <iframe 
+            src="https://www.youtube.com/embed/${song.yt.trim()}?autoplay=1&rel=0&controls=0&modestbranding=1" 
+            style="width:100%; height:100%; border:none;" 
+            allow="autoplay; encrypted-media" 
+            allowfullscreen>
+        </iframe>
+    `;
+} else {
             box.innerHTML = `<div style="height:100%; display:flex; align-items:center; justify-content:center; color:#ef4444;">⚠️ Aucun lien</div>`;
         }
 
@@ -1344,37 +1264,46 @@
         rankedMontageList.forEach((item, i) => { item.rank = total - i; });
 
         montageIndex = 0;
-        mIsDeckA = true;
         showScreen('screen-montage');
 
-        // Initialise les 2 lecteurs YouTube uniquement maintenant que #screen-montage est visible !
-        const hasYt = rankedMontageList.some(s => Boolean(s.yt && s.yt.trim()));
-        if (hasYt && ytApiLoaded && !mYtPlayerA) {
-            const ytA = document.getElementById('m-yt-a');
-            const ytB = document.getElementById('m-yt-b');
-            if (ytA) ytA.style.display = 'block';
-            if (ytB) ytB.style.display = 'block';
-
-            const checkBothReady = () => {
-                if (mYtReadyA && mYtReadyB) playMontageClip();
+        // 🔥 GESTION DU BOUTON DE PARTAGE FINAL (Uniquement pour J2 en mode différé)
+        const urlParams = new URLSearchParams(window.location.search);
+        const shareBtn = document.getElementById('btn-share-final-duo');
+        
+        if (shareBtn && urlParams.get('join_async') && myRole === 'p2') {
+            shareBtn.style.display = 'inline-block';
+            shareBtn.onclick = () => {
+                let baseUrl = window.location.href.split('?')[0];
+                const finalLink = `${baseUrl}?view_final=${roomCode}`;
+                navigator.clipboard.writeText(finalLink).then(() => {
+                    shareBtn.innerText = "✅ Lien copié ! Envoie-le à l'Hôte";
+                    setTimeout(() => { shareBtn.innerText = "🔗 Copier le lien final pour l'Hôte"; }, 3000);
+                }).catch(() => {
+                    prompt("Envoie ce lien final à l'Hôte :", finalLink);
+                });
             };
+        } else if (shareBtn) {
+            shareBtn.style.display = 'none';
+        }
 
+        // --- LECTEUR YOUTUBE ---
+        const hasYt = rankedMontageList.some(s => Boolean(s.yt && s.yt.trim()));
+        if (hasYt && ytApiLoaded && !mYtPlayerA && !mYtPlayerB) { // Check mYtPlayerA/B
+            // Si on utilise 2 platines YouTube, on doit initialiser les deux
             const onYtErr = (e) => {
                 console.warn("Vidéo YouTube indisponible (" + e.data + "), suivant...");
-                if (document.getElementById('screen-montage').classList.contains('active')) {
-                    setTimeout(() => skipMontageClip(), 2000);
-                }
+                setTimeout(() => skipMontageClip(), 2000);
             };
 
             mYtPlayerA = new YT.Player('m-yt-a', {
                 width: '100%', height: '100%',
                 playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
-                events: { 'onReady': () => { mYtReadyA = true; checkBothReady(); }, 'onError': onYtErr }
+                events: { 'onReady': () => { mYtReadyA = true; playMontageClip(); }, 'onError': onYtErr }
             });
             mYtPlayerB = new YT.Player('m-yt-b', {
                 width: '100%', height: '100%',
                 playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
-                events: { 'onReady': () => { mYtReadyB = true; checkBothReady(); }, 'onError': onYtErr }
+                events: { 'onReady': () => { mYtReadyB = true; }, 'onError': onYtErr }
             });
         } else {
             playMontageClip();
@@ -1812,14 +1741,16 @@
     // 3. LIEN DU RÉSULTAT FINAL ENVOYÉ PAR LE JOUEUR 2 À L'HÔTE
     function copyDuoResultLink() {
         let baseUrl = window.location.href.split('?')[0];
-        const link = `${baseUrl}?view_duo=${roomCode}`;
+        const finalLink = `${baseUrl}?view_final=${roomCode}`;
 
-        navigator.clipboard.writeText(link).then(() => {
+        navigator.clipboard.writeText(finalLink).then(() => {
             const btn = document.getElementById('btn-share-final-duo');
-            btn.innerText = "✅ Lien copié ! Envoie-le au Joueur 1";
-            setTimeout(() => { btn.innerText = "🔗 Envoyer la vidéo au Joueur 1"; }, 3000);
+            if (btn) {
+                btn.innerText = "✅ Lien final copié ! Envoie-le à l'Hôte";
+                setTimeout(() => { btn.innerText = "🔗 Copier le lien final pour l'Hôte"; }, 3000);
+            }
         }).catch(() => {
-            prompt("Envoie ce lien au Joueur 1 :", link);
+            prompt("Envoie ce lien final à l'Hôte :", finalLink);
         });
     }
 
