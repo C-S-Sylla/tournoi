@@ -367,11 +367,54 @@
     let mYtPlayer = null;
     let mYtReady = false;
 
+    let ytApiLoaded = false;
+
     function onYouTubeIframeAPIReady() {
-        mYtPlayer = new YT.Player('m-yt', {
-            playerVars: { 'controls': 0, 'disablekb': 1, 'rel': 0 },
-            events: { 'onReady': () => { mYtReady = true; } }
+        ytApiLoaded = true;
+    }
+
+    function prepareAndLaunchMontage(songs, p1, p2) {
+        document.getElementById('m-p1-name').innerText = p1.name;
+        document.getElementById('m-p1-avatar').src = p1.avatar || DEFAULT_AVATAR;
+        document.getElementById('m-p2-name').innerText = p2.name;
+        document.getElementById('m-p2-avatar').src = p2.avatar || DEFAULT_AVATAR;
+
+        rankedMontageList = songs.map((song, idx) => {
+            const s1 = parseFloat(p1.scores?.[idx] ?? 0);
+            const s2 = parseFloat(p2.scores?.[idx] ?? 0);
+            const avg = (s1 + s2) / 2;
+            return { ...song, s1: s1.toFixed(1), s2: s2.toFixed(1), avgNum: avg, avgStr: avg.toFixed(2) };
         });
+
+        rankedMontageList.sort((a, b) => a.avgNum - b.avgNum);
+        const total = rankedMontageList.length;
+        rankedMontageList.forEach((item, i) => { item.rank = total - i; });
+
+        montageIndex = 0;
+        showScreen('screen-montage');
+
+        // Crée le lecteur YouTube maintenant que #screen-montage est visible !
+        const hasYt = rankedMontageList.some(s => Boolean(s.yt && s.yt.trim()));
+        if (hasYt && ytApiLoaded && !mYtPlayer) {
+            const ytEl = document.getElementById('m-yt');
+            if (ytEl) ytEl.style.display = 'block';
+            mYtPlayer = new YT.Player('m-yt', {
+                width: '100%',
+                height: '100%',
+                playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
+                events: {
+                    'onReady': () => { mYtReady = true; playMontageClip(); },
+                    'onError': (e) => {
+                        console.warn("Vidéo YouTube indisponible (" + e.data + "), suivant...");
+                        if (document.getElementById('screen-montage').classList.contains('active')) {
+                            setTimeout(() => skipMontageClip(), 2000);
+                        }
+                    }
+                }
+            });
+        } else {
+            playMontageClip();
+        }
     }
 
     function showScreen(id) {
@@ -644,6 +687,12 @@
     // 3. CRÉATION & REJOINDRE RAPIDE (FIREBASE)
     // =========================================================
     async function createDuoRoom() {
+        myFinished = false;
+    isPreparingMontage = false;
+    montageStarted = false;
+    isSubmittingRate = false;
+    sentPreparing = false;
+    sentMontage = false;
         const chosen = studioSlots.filter(s => s !== null);
         if (chosen.length === 0) {
             return alert("⚠️ Sélectionne au moins 1 musique (ou clique sur '🎲 Remplir au hasard') !");
@@ -683,6 +732,12 @@
     }
 
     async function quickJoinRoom() {
+        myFinished = false;
+    isPreparingMontage = false;
+    montageStarted = false;
+    isSubmittingRate = false;
+    sentPreparing = false;
+    sentMontage = false;
         const msgEl = document.getElementById('join-status-msg');
         msgEl.style.color = "#38bdf8";
         msgEl.innerText = "🔍 Recherche d'un salon en attente...";
@@ -742,6 +797,12 @@
     }
 
     async function leaveLobby() {
+        myFinished = false;
+    isPreparingMontage = false;
+    montageStarted = false;
+    isSubmittingRate = false;
+    sentPreparing = false;
+    sentMontage = false;
         if (roomCode) {
             db.ref(`rooms/${roomCode}`).off();
             if (myRole === 'p1') await db.ref(`rooms/${roomCode}`).remove();
@@ -755,6 +816,16 @@
     // =========================================================
     // 4. SYNCHRONISATION TEMPS RÉEL
     // =========================================================
+// ÉTATS DE SYNCHRONISATION (Source de vérité unique)
+    // ÉTATS DE SYNCHRONISATION (Sens unique strict : impossible de reculer)
+    let isSubmittingRate = false;
+    let myFinished = false;
+    let isPreparingMontage = false;
+    let sentPreparing = false;
+    let sentMontage = false;
+    const duoBlobCache = new Map();
+
+    // --- SYNCHRONISATION TEMPS RÉEL (3 RÈGLES D'OR APPLIQUÉES) ---
     function listenToRoom() {
         db.ref(`rooms/${roomCode}`).on('value', (snapshot) => {
             const room = snapshot.val();
@@ -766,12 +837,21 @@
                 return;
             }
 
+            // 🔒 RÈGLE 3 : Si le montage a déjà démarré localement, on bloque tout retour en arrière !
+            if (montageStarted) {
+                showScreen('screen-montage');
+                return;
+            }
+
             roomSongs = room.songs || [];
             document.getElementById('lobby-song-count').innerText = `${roomSongs.length} vidéos sélectionnées`;
 
             const p1 = room.players?.p1;
             const p2 = room.players?.p2;
+            const other = myRole === 'p1' ? p2 : p1;
+            const total = roomSongs.length || 1;
 
+            // 1. Mise à jour du Lobby
             if (p1) {
                 document.getElementById('lobby-p1-name').innerText = p1.name;
                 document.getElementById('lobby-p1-img').src = p1.avatar || DEFAULT_AVATAR;
@@ -795,29 +875,192 @@
                 startBtn.style.display = 'none';
             }
 
-            if (room.status === "rating" && document.getElementById('screen-lobby').classList.contains('active')) {
-                db.ref(`rooms/${roomCode}`).onDisconnect().cancel();
-                db.ref(`rooms/${roomCode}/players/p2`).onDisconnect().cancel();
-                rateIndex = 0;
-                myScores = {};
-                showScreen('screen-rating');
-                renderRatingSong();
-            }
+            const p1Finished = Boolean(p1?.isFinished || p1?.done);
+            const p2Finished = Boolean(p2?.isFinished || p2?.done);
+            const otherProg = Math.min(other?.progress || 0, total);
+            const otherFinished = myRole === 'p1' ? p2Finished : p1Finished;
 
-            const other = myRole === 'p1' ? p2 : p1;
             if (other) {
                 document.getElementById('opponent-status').innerText =
-                    `🔒 Notes secrètes | ${other.name} : ${other.progress || 0} / ${roomSongs.length}`;
-                document.getElementById('waiting-msg').innerText =
-                    `En attente que ${other.name} termine... (${other.progress || 0} / ${roomSongs.length})`;
+                    `🔒 Notes secrètes | ${other.name} : ${otherProg} / ${total}`;
             }
 
-            if (p1?.done && p2?.done && !montageStarted) {
+            // === ÉTAT 1 : "rating" ===
+            if (room.status === "rating") {
+                db.ref(`rooms/${roomCode}`).onDisconnect().cancel();
+                db.ref(`rooms/${roomCode}/players/p2`).onDisconnect().cancel();
+
+                // RÈGLE 3 : Si j'ai fini localement (myFinished), on ignore les vieux paquets qui diraient le contraire
+                const iAmFinished = myFinished || (myRole === 'p1' ? p1Finished : p2Finished);
+                if (iAmFinished) myFinished = true;
+
+                if (!myFinished) {
+                    if (!document.getElementById('screen-rating').classList.contains('active')) {
+                        rateIndex = 0;
+                        myScores = {};
+                        showScreen('screen-rating');
+                        renderRatingSong();
+                    }
+                } else {
+                    // Bloqué sur l'écran d'attente tant que preparing_montage n'est pas actif
+                    if (!isPreparingMontage) {
+                        showScreen('screen-waiting-reveal');
+                        if (other) {
+                            const currentQ = Math.min(otherProg + 1, total);
+                            document.getElementById('waiting-msg').innerText = otherFinished
+                                ? `✅ ${other.name} a aussi terminé ! Préparation du montage...`
+                                : `En attente de ${other.name}... (${other.name} note la vidéo ${currentQ} / ${total})`;
+                        }
+                    }
+                }
+
+                // RÈGLE 2 : L'hôte ne passe en "preparing_montage" qu'UNE SEULE FOIS
+                if (myRole === 'p1' && p1Finished && p2Finished && !sentPreparing) {
+                    sentPreparing = true;
+                    db.ref(`rooms/${roomCode}`).update({ status: "preparing_montage" });
+                }
+            }
+
+            // === ÉTAT 2 : "preparing_montage" (Chargement mutuel + montageReady) ===
+            else if (room.status === "preparing_montage") {
+                myFinished = true;
+                showScreen('screen-waiting-reveal');
+
+                const iAmReady = myRole === 'p1' ? Boolean(p1?.montageReady) : Boolean(p2?.montageReady);
+                const otherReady = myRole === 'p1' ? Boolean(p2?.montageReady) : Boolean(p1?.montageReady);
+
+                if (iAmReady && !otherReady) {
+                    document.getElementById('waiting-msg').innerText =
+                        `✅ Tes vidéos sont prêtes ! En attente que ${other?.name || "l'autre joueur"} finisse de charger...`;
+                }
+
+                if (!isPreparingMontage) {
+                    isPreparingMontage = true;
+                    prepareMontageAssets(roomSongs);
+                }
+
+                // RÈGLE 2 : L'hôte ne passe en "montage" qu'UNE SEULE FOIS
+                if (myRole === 'p1' && p1?.montageReady && p2?.montageReady && !sentMontage) {
+                    sentMontage = true;
+                    db.ref(`rooms/${roomCode}`).update({ status: "montage" });
+                }
+            }
+
+            // === ÉTAT 3 : "montage" (Lancement simultané définitif) ===
+            else if (room.status === "montage") {
+                myFinished = true;
                 montageStarted = true;
+                showScreen('screen-montage');
                 prepareAndLaunchMontage(roomSongs, p1, p2);
             }
         });
     }
+
+    // --- VALIDATION D'UNE NOTE (RÈGLE 1 : Verrou anti-flash dès le dernier clic) ---
+    function prevRate() {
+        if (isSubmittingRate || myFinished) return;
+        if (rateIndex > 0) {
+            rateIndex--;
+            renderRatingSong();
+        }
+    }
+
+    async function nextRate() {
+        if (isSubmittingRate || myFinished || !roomSongs.length || rateIndex >= roomSongs.length) return;
+
+        isSubmittingRate = true;
+        const nextBtn = document.getElementById('next-rate-btn');
+        if (nextBtn) nextBtn.disabled = true;
+
+        try {
+            const idx = rateIndex;
+            const isLast = (idx >= roomSongs.length - 1);
+            const rawScore = myScores[idx];
+            const scoreToSave = (rawScore !== undefined && !isNaN(parseFloat(rawScore)))
+                ? Math.round(Math.max(0, Math.min(10, parseFloat(rawScore))) * 10) / 10
+                : 5.0;
+
+            const safeProgress = Math.min(idx + 1, roomSongs.length);
+            const updates = {
+                [`scores/${idx}`]: scoreToSave,
+                progress: safeProgress
+            };
+
+            // RÈGLE 1 : Verrouillage local immédiat et définitif dès le dernier clic !
+            if (isLast) {
+                myFinished = true;
+                rateIndex = roomSongs.length; // Empêche tout retour dans la notation
+                document.getElementById('rate-player-box').innerHTML = "";
+                showScreen('screen-waiting-reveal'); // Affiche tout de suite l'attente sans flash
+                updates.isFinished = true;
+                updates.done = true;
+            }
+
+            await db.ref(`rooms/${roomCode}/players/${myRole}`).update(updates);
+
+            if (!isLast) {
+                rateIndex = idx + 1;
+                renderRatingSong();
+            }
+        } catch (err) {
+            console.error("Erreur envoi note :", err);
+            alert("Erreur de connexion Firebase : " + err.message);
+        } finally {
+            isSubmittingRate = false;
+            if (nextBtn) nextBtn.disabled = false;
+        }
+    }
+
+    // PRÉCHARGEMENT MUTUEL AVANT LE DÉPART SIMULTANÉ (avec timeouts anti-blocage)
+    async function prepareMontageAssets(songs) {
+        const msgEl = document.getElementById('waiting-msg');
+        const asSongs = songs.filter(s => Boolean(s.as && s.as.trim()));
+        const hasYt = songs.some(s => Boolean(s.yt && s.yt.trim()));
+
+        // 1. Précharge les vidéos "as" en mémoire RAM (max 10s par vidéo pour ne jamais bloquer)
+        for (let i = 0; i < asSongs.length; i++) {
+            const url = asSongs[i].as.trim();
+            if (msgEl) msgEl.innerText = `⏳ Préchargement des vidéos (${i + 1} / ${asSongs.length})...`;
+            if (!duoBlobCache.has(url)) {
+                const ctrl = new AbortController();
+                const timeout = setTimeout(() => ctrl.abort(), 10000);
+                try {
+                    const resp = await fetch(url, { signal: ctrl.signal });
+                    if (resp.ok) {
+                        const blob = await resp.blob();
+                        duoBlobCache.set(url, URL.createObjectURL(blob));
+                    }
+                } catch (e) {
+                    console.warn("Préchargement ignoré (lecture directe utilisée) :", url);
+                } finally {
+                    clearTimeout(timeout);
+                }
+            }
+        }
+
+        // 2. Si des vidéos YouTube sont présentes, attend brièvement l'API YouTube (max 4s)
+        if (hasYt && !mYtReady) {
+            if (msgEl) msgEl.innerText = "⏳ Connexion au lecteur YouTube...";
+            let waited = 0;
+            while (!mYtReady && waited < 4000) {
+                await new Promise(r => setTimeout(r, 150));
+                waited += 150;
+            }
+        }
+
+        // 3. Signale à Firebase que CE joueur est 100% prêt !
+        await db.ref(`rooms/${roomCode}/players/${myRole}/montageReady`).set(true);
+    }
+
+    // --- VALIDATION D'UNE NOTE (Ne touche plus à showScreen() directement !) ---
+    function prevRate() {
+        if (isSubmittingRate) return;
+        if (rateIndex > 0) {
+            rateIndex--;
+            renderRatingSong();
+        }
+    }
+
 
     function hostStartRating() {
         if (myRole !== 'p1') return;
@@ -861,23 +1104,6 @@
         onScoreChange((parseFloat(document.getElementById('score-slider').value) || 0) + delta);
     }
 
-    function prevRate() {
-        if (rateIndex > 0) { rateIndex--; renderRatingSong(); }
-    }
-
-    async function nextRate() {
-        await db.ref(`rooms/${roomCode}/players/${myRole}/scores/${rateIndex}`).set(myScores[rateIndex]);
-        await db.ref(`rooms/${roomCode}/players/${myRole}/progress`).set(rateIndex + 1);
-
-        if (rateIndex < roomSongs.length - 1) {
-            rateIndex++;
-            renderRatingSong();
-        } else {
-            document.getElementById('rate-player-box').innerHTML = "";
-            await db.ref(`rooms/${roomCode}/players/${myRole}/done`).set(true);
-            showScreen('screen-waiting-reveal');
-        }
-    }
 
     // =========================================================
     // 6. MONTAGE FINAL (MOYENNE À 2 DÉCIMALES + SIDEBAR DUO)
@@ -889,27 +1115,7 @@
         return 0.0;
     }
 
-    function prepareAndLaunchMontage(songs, p1, p2) {
-        document.getElementById('m-p1-name').innerText = p1.name;
-        document.getElementById('m-p1-avatar').src = p1.avatar || DEFAULT_AVATAR;
-        document.getElementById('m-p2-name').innerText = p2.name;
-        document.getElementById('m-p2-avatar').src = p2.avatar || DEFAULT_AVATAR;
-
-        rankedMontageList = songs.map((song, idx) => {
-            const s1 = parseFloat(p1.scores?.[idx] ?? 0);
-            const s2 = parseFloat(p2.scores?.[idx] ?? 0);
-            const avg = (s1 + s2) / 2;
-            return { ...song, s1: s1.toFixed(1), s2: s2.toFixed(1), avgNum: avg, avgStr: avg.toFixed(2) };
-        });
-
-        rankedMontageList.sort((a, b) => a.avgNum - b.avgNum);
-        const total = rankedMontageList.length;
-        rankedMontageList.forEach((item, i) => { item.rank = total - i; });
-
-        montageIndex = 0;
-        showScreen('screen-montage');
-        playMontageClip();
-    }
+    
 
     function playMontageClip() {
         clearInterval(mTimerInterval);
@@ -917,9 +1123,14 @@
         document.getElementById('m-pause-btn').innerText = "⏸️ Pause";
 
         const vid = document.getElementById('m-vid');
-        const ytDiv = document.getElementById('m-yt');
+        const ytFrame = (mYtPlayer && typeof mYtPlayer.getIframe === 'function')
+            ? mYtPlayer.getIframe()
+            : document.getElementById('m-yt');
         const bar = document.getElementById('m-timer-bar');
+
         vid.onended = null;
+        vid.onerror = null;
+        vid.onloadedmetadata = null;
 
         if (montageIndex >= rankedMontageList.length) {
             vid.pause();
@@ -941,15 +1152,35 @@
         let lastTick = Date.now();
         let ytRestartLock = false;
 
+        // === CAS 1 : ANISONGDB ("as") ===
         if (item.as) {
-            ytDiv.style.display = 'none';
+            if (ytFrame) ytFrame.style.display = 'none';
             if (mYtReady && mYtPlayer) mYtPlayer.pauseVideo();
+
             vid.style.display = 'block';
-            vid.src = item.as;
-            vid.currentTime = 48.0;
-            vid.play().catch(() => {});
+            vid.style.opacity = '1';
+            vid.style.width = '100%';
+            vid.style.height = '100%';
+            vid.muted = false;
+            vid.volume = 1.0;
+            vid.src = duoBlobCache.get(item.as.trim()) || item.as.trim();
+            vid.load();
+
+            const startAsAtOffset = () => {
+                vid.onloadedmetadata = null;
+                vid.currentTime = (vid.duration && vid.duration > 49) ? 48.0 : 0;
+                vid.play().catch((err) => {
+                    console.warn("Autoplay bloqué, clique sur Pause/Reprendre :", err);
+                });
+            };
+            if (vid.readyState >= 1) startAsAtOffset();
+            else vid.onloadedmetadata = startAsAtOffset;
 
             vid.onended = () => { vid.currentTime = 0; vid.play().catch(() => {}); };
+            vid.onerror = () => {
+                console.warn("Erreur vidéo as, passage au suivant...");
+                setTimeout(() => skipMontageClip(), 2000);
+            };
 
             mTimerInterval = setInterval(() => {
                 const now = Date.now();
@@ -973,38 +1204,56 @@
                     playMontageClip();
                 }
             }, 50);
-        } else if (item.yt && mYtReady && mYtPlayer) {
+        } 
+        // === CAS 2 : YOUTUBE ("yt") ===
+        else if (item.yt) {
             vid.style.display = 'none';
             vid.pause();
-            ytDiv.style.display = 'block';
-            mYtPlayer.loadVideoById({ videoId: item.yt, startSeconds: 48 });
 
-            mTimerInterval = setInterval(() => {
-                const now = Date.now();
-                const dt = (now - lastTick) / 1000;
-                lastTick = now;
+            if (ytFrame) {
+                ytFrame.style.display = 'block';
+                ytFrame.style.opacity = '1';
+                ytFrame.style.width = '100%';
+                ytFrame.style.height = '100%';
+            }
 
-                const st = mYtPlayer.getPlayerState();
-                if (st === 1) ytRestartLock = false;
-                if (st === 0 && !ytRestartLock) { ytRestartLock = true; mYtPlayer.seekTo(0, true); mYtPlayer.playVideo(); }
+            if (mYtReady && mYtPlayer) {
+                mYtPlayer.unMute();
+                mYtPlayer.setVolume(100);
+                mYtPlayer.loadVideoById({ videoId: item.yt.trim(), startSeconds: 48 });
 
-                if (mPaused || st !== 1) return;
+                mTimerInterval = setInterval(() => {
+                    const now = Date.now();
+                    const dt = (now - lastTick) / 1000;
+                    lastTick = now;
 
-                elapsed += dt;
-                bar.style.width = Math.min((elapsed / 15.0) * 100, 100) + '%';
+                    const st = mYtPlayer.getPlayerState();
+                    if (st === 1) ytRestartLock = false;
+                    if (st === 0 && !ytRestartLock) { ytRestartLock = true; mYtPlayer.seekTo(0, true); mYtPlayer.playVideo(); }
 
-                if (phase === 1 && elapsed >= 10.0) {
-                    phase = 2;
-                    const target = getSafeRefrainTime(mYtPlayer.getDuration());
-                    if (target === 0.0 || target >= 66.0) mYtPlayer.seekTo(target, true);
-                }
-                if (elapsed >= 15.0) {
-                    clearInterval(mTimerInterval);
-                    mYtPlayer.pauseVideo();
-                    montageIndex++;
-                    playMontageClip();
-                }
-            }, 50);
+                    if (mPaused || st !== 1) return;
+
+                    elapsed += dt;
+                    bar.style.width = Math.min((elapsed / 15.0) * 100, 100) + '%';
+
+                    if (phase === 1 && elapsed >= 10.0) {
+                        phase = 2;
+                        const target = getSafeRefrainTime(mYtPlayer.getDuration());
+                        if (target === 0.0 || target >= 66.0) mYtPlayer.seekTo(target, true);
+                    }
+                    if (elapsed >= 15.0) {
+                        clearInterval(mTimerInterval);
+                        mYtPlayer.pauseVideo();
+                        montageIndex++;
+                        playMontageClip();
+                    }
+                }, 50);
+            } else {
+                // Secours si l'API YouTube met encore un peu de temps à charger
+                setTimeout(() => playMontageClip(), 300);
+            }
+        } else {
+            setTimeout(() => skipMontageClip(), 1000);
         }
     }
 
