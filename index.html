@@ -279,6 +279,9 @@
         <div id="card-TOP" class="mode-card" onclick="selectMode('TOP')">
             Mode TOP
         </div>
+        <div id="card-DUO" class="mode-card" onclick="selectMode('DUO')">
+    Mode DUO<br><span style="font-size:0.8rem; font-weight:normal;">Notation en ligne</span>
+</div>
     </div>
 </div>
 
@@ -429,6 +432,8 @@
         updateTournamentSizeOptions();
         onSeasonChange(); // Force la mise à jour des données
         updateCountLabel();
+
+        
     }
 
     // Helper : Vérifie si un fichier commence par "année" ou "annee"
@@ -735,6 +740,15 @@
             window.location.href = 'mode_top.html';
             return;
         }
+
+        else if (currentMode === "DUO") {
+    let parsed = getSelectedEntries();
+    const cat = document.querySelector('input[name="category"]:checked')?.value || "MIX";
+    if (cat !== "MIX") parsed = parsed.filter(e => e.type === cat);
+    localStorage.setItem('duoCandidates', JSON.stringify(parsed));
+    window.location.href = 'mode_duo.html';
+    return;
+}
         // ==========================================
         // MODE 3 : TOURNOI CLASSIQUE (STANDARD)
         // ==========================================
