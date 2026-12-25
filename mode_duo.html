@@ -165,40 +165,49 @@
 
     <div class="box">
         <h3 style="margin-top:0; color:#38bdf8;">1. Ton Profil</h3>
-        <div class="duo-split" style="margin-top:10px;">
+        <div class="duo-split" style="margin-top:10px; align-items:center;">
             <div>
                 <label style="display:block; margin-bottom:6px; font-weight:bold;">Ton Pseudo :</label>
                 <input type="text" id="my-name" placeholder="Ex: NINJA" maxlength="14" value="JOUEUR">
             </div>
             <div>
-                <label style="display:block; margin-bottom:6px; font-weight:bold;">URL de ton Avatar (image) :</label>
-                <input type="text" id="my-avatar" placeholder="https://..." value="https://i.imgur.com/8Km9tLL.jpg">
+                <label style="display:block; margin-bottom:6px; font-weight:bold;">Ton Avatar (Glisse une image ou clique) :</label>
+                <div id="avatar-dropzone" onclick="document.getElementById('avatar-file-input').click()" style="display:flex; align-items:center; gap:12px; background:#0f172a; border:2px dashed #38bdf8; border-radius:10px; padding:10px 14px; cursor:pointer; transition:0.2s;">
+                    <img id="my-avatar-preview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%231e293b' width='100' height='100'/%3E%3Ctext x='50' y='65' font-size='48' text-anchor='middle' fill='%2394a3b8'%3E%F0%9F%91%A4%3C/text%3E%3C/svg%3E" style="width:52px; height:52px; border-radius:8px; object-fit:cover; border:2px solid #fff; flex-shrink:0;">
+                    <div id="avatar-drop-text" style="text-align:left; font-size:0.85rem; color:#94a3b8;">
+                        Glisse ton image ici<br><span style="font-size:0.75rem; color:#64748b;">(ou clique pour choisir un fichier)</span>
+                    </div>
+                </div>
+                <input type="file" id="avatar-file-input" accept="image/*" style="display:none;" onchange="handleAvatarFile(this.files[0])">
             </div>
         </div>
     </div>
 
     <div class="duo-split">
         <!-- CRÉER -->
-        <div class="box">
-            <h2 style="margin-top:0; color:#10b981;">➕ Créer un Salon (Hôte)</h2>
-            <p style="color:#94a3b8;">Sélectionne le fichier de musiques et le nombre de vidéos à noter ensemble.</p>
-            <label style="display:block; margin-bottom:6px; font-weight:bold;">Nombre de vidéos :</label>
-            <select id="duo-size" style="margin-bottom:15px;">
-                <option value="5">5 vidéos (Rapide)</option>
-                <option value="10" selected>10 vidéos</option>
-                <option value="16">16 vidéos</option>
-                <option value="32">32 vidéos</option>
-            </select>
-            <button onclick="createDuoRoom()" style="width:100%; background:var(--green);">🚀 Créer le Salon</button>
+        <div class="box" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+                <h2 style="margin-top:0; color:#10b981;">Créer un Salon</h2>
+                <p style="color:#94a3b8;">Crée un salon ouvert et attends qu'un joueur rejoigne.</p>
+                <label style="display:block; margin-bottom:6px; font-weight:bold;">Nombre de vidéos :</label>
+                <select id="duo-size" style="margin-bottom:15px;">
+                    <option value="5">5 vidéos (Rapide)</option>
+                    <option value="10" selected>10 vidéos</option>
+                    <option value="16">16 vidéos</option>
+                    <option value="32">32 vidéos</option>
+                </select>
+            </div>
+            <button onclick="createDuoRoom()" style="width:100%; background:var(--green); padding:14px; font-size:1.1rem;">🚀 Créer le Salon</button>
         </div>
 
-        <!-- REJOINDRE UN SALON OUVERT À TOUS -->
-        <div class="box">
-            <h2 style="margin-top:0; color:#38bdf8;">🌐 Salons Ouverts</h2>
-            <p style="color:#94a3b8;">Clique simplement sur un salon disponible pour rejoindre instantanément :</p>
-            <div id="open-rooms-list" style="display:flex; flex-direction:column; gap:10px; max-height:240px; overflow-y:auto;">
-                <div style="color:#64748b; padding:20px; text-align:center;">🔍 Recherche de salons ouverts...</div>
+        <!-- REJOINDRE RAPIDE (1 SEUL BOUTON) -->
+        <div class="box" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+                <h2 style="margin-top:0; color:#38bdf8;">🔗 Rejoindre</h2>
+                <p style="color:#94a3b8;">Rejoins directement le salon en attente.</p>
+                <div id="join-status-msg" style="color:#f87171; font-weight:bold; min-height:24px; margin:15px 0;"></div>
             </div>
+            <button onclick="quickJoinRoom()" style="width:100%; padding:14px; font-size:1.1rem;">👋 Rejoindre</button>
         </div>
     </div>
 </div>
@@ -367,50 +376,129 @@
     }
 
     // --- 1. CRÉER UN SALON (HÔTE) ---
-    function listenToOpenRooms() {
-        const listEl = document.getElementById('open-rooms-list');
-        if (!listEl) return;
 
-        db.ref('rooms').on('value', (snap) => {
-            const rooms = snap.val() || {};
-            const openKeys = Object.keys(rooms).filter(k => {
-                const r = rooms[k];
-                // Affiche uniquement les salons en attente qui n'ont pas encore de Joueur 2
-                return r && r.status === "waiting" && r.players && r.players.p1 && !r.players.p2;
-            });
-
-            if (openKeys.length === 0) {
-                listEl.innerHTML = `<div style="color:#64748b; padding:20px; text-align:center; background:#0f172a; border-radius:10px;">Aucun salon ouvert pour le moment...<br>Crée le tien à gauche !</div>`;
-                return;
-            }
-
-            listEl.innerHTML = openKeys.map(key => {
-                const r = rooms[key];
-                const p1 = r.players.p1;
-                const songCount = (r.songs && r.songs.length) || 10;
-                return `
-                    <div style="display:flex; align-items:center; justify-content:space-between; background:#0f172a; padding:12px; border-radius:10px; border:2px solid #38bdf8;">
-                        <div style="display:flex; align-items:center; gap:10px;">
-                            <img src="${p1.avatar}" referrerpolicy="no-referrer" style="width:42px; height:42px; border-radius:8px; object-fit:cover; border:2px solid #fff;">
-                            <div style="text-align:left;">
-                                <div style="font-weight:bold; color:#fff;">Salon de ${p1.name}</div>
-                                <div style="font-size:0.8rem; color:#94a3b8;">${songCount} vidéos • En attente</div>
-                            </div>
-                        </div>
-                        <button onclick="joinOpenRoom('${key}')" style="padding:8px 16px; background:var(--green);">👋 Rejoindre</button>
-                    </div>
-                `;
-            }).join('');
-        });
-    }
-
-    // Lance l'écoute des salons ouverts dès l'ouverture de la page
-    listenToOpenRooms();
 
     // --- CRÉER UN SALON OUVERT ---
+    // ==========================================
+    // GESTION DE L'AVATAR (DRAG & DROP + COMPRESSION AUTO)
+    // ==========================================
+    const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%231e293b' width='100' height='100'/%3E%3Ctext x='50' y='65' font-size='48' text-anchor='middle' fill='%2394a3b8'%3E%F0%9F%91%A4%3C/text%3E%3C/svg%3E";
+    let myAvatarData = localStorage.getItem('duoMyAvatar') || DEFAULT_AVATAR;
+
+    // Restaure le pseudo et l'avatar mémorisés
+    (function initProfileUI() {
+        const savedName = localStorage.getItem('duoMyName');
+        if (savedName) document.getElementById('my-name').value = savedName;
+        document.getElementById('my-avatar-preview').src = myAvatarData;
+
+        const dz = document.getElementById('avatar-dropzone');
+        if (!dz) return;
+
+        dz.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dz.style.borderColor = '#10b981';
+            dz.style.background = 'rgba(16, 185, 129, 0.12)';
+        });
+        dz.addEventListener('dragleave', () => {
+            dz.style.borderColor = '#38bdf8';
+            dz.style.background = '#0f172a';
+        });
+        dz.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dz.style.borderColor = '#38bdf8';
+            dz.style.background = '#0f172a';
+            const file = e.dataTransfer.files?.[0];
+            if (file) handleAvatarFile(file);
+        });
+    })();
+
+    // Compresse l'image en 200x200 JPEG léger (~10 Ko) pour un envoi instantané sur Firebase
+    function handleAvatarFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+            return alert("Glisse un fichier image valide (PNG, JPG, WEBP, etc.) !");
+        }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+                const size = 200;
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+
+                // Recadrage carré centré propre
+                const minSide = Math.min(img.width, img.height);
+                const sx = (img.width - minSide) / 2;
+                const sy = (img.height - minSide) / 2;
+                ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+                myAvatarData = canvas.toDataURL('image/jpeg', 0.78);
+                localStorage.setItem('duoMyAvatar', myAvatarData);
+                document.getElementById('my-avatar-preview').src = myAvatarData;
+                document.getElementById('avatar-drop-text').innerHTML = `<span style="color:#10b981; font-weight:bold;">✅ Image chargée !</span>`;
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // ==========================================
+    // CRÉER UN SALON OUVERT
+    // ==========================================
+     
+    // ==========================================
+    // REJOINDRE RAPIDE (PREMIER ARRIVÉ, PREMIER SERVI)
+    // ==========================================
+    async function quickJoinRoom() {
+        const msgEl = document.getElementById('join-status-msg');
+        msgEl.style.color = "#38bdf8";
+        msgEl.innerText = "🔍 Recherche d'un salon en attente...";
+
+        const myName = document.getElementById('my-name').value.trim() || "JOUEUR 2";
+        localStorage.setItem('duoMyName', myName);
+
+        const snap = await db.ref('rooms').get();
+        const rooms = snap.val() || {};
+
+        // Cherche les salons ouverts sans Joueur 2
+        const waitingKeys = Object.keys(rooms).filter(k => {
+            const r = rooms[k];
+            return r && r.status === "waiting" && r.players && r.players.p1 && !r.players.p2;
+        });
+
+        if (waitingKeys.length === 0) {
+            msgEl.style.color = "#f87171";
+            msgEl.innerText = "⚠️ Il n'y a pas de salon en attente pour le moment.";
+            return;
+        }
+
+        // Essaie de réserver la place (transaction = vrai premier arrivé, premier servi)
+        for (const key of waitingKeys) {
+            const tx = await db.ref(`rooms/${key}/players/p2`).transaction((current) => {
+                if (current === null) {
+                    return { name: myName, avatar: myAvatarData, progress: 0, done: false, scores: {} };
+                }
+                return; // Déjà pris par quelqu'un d'autre
+            });
+
+            if (tx.committed) {
+                roomCode = key;
+                myRole = 'p2';
+                msgEl.innerText = "";
+                listenToRoom();
+                showScreen('screen-lobby');
+                return;
+            }
+        }
+
+        msgEl.style.color = "#f87171";
+        msgEl.innerText = "⚠️ Il n'y a pas de salon en attente pour le moment.";
+    }
+    
     async function createDuoRoom() {
         const myName = document.getElementById('my-name').value.trim() || "JOUEUR 1";
-        const myAvatar = document.getElementById('my-avatar').value.trim() || "https://i.imgur.com/8Km9tLL.jpg";
+        localStorage.setItem('duoMyName', myName);
         const size = parseInt(document.getElementById('duo-size').value) || 10;
 
         let pool = JSON.parse(localStorage.getItem('duoCandidates') || "[]");
@@ -423,6 +511,10 @@
             } catch (e) {
                 return alert("Impossible de charger la liste de musiques !");
             }
+        }
+
+        if (!pool.length) {
+            return alert("Aucune musique trouvée pour créer le salon !");
         }
 
         pool.sort(() => Math.random() - 0.5);
@@ -436,119 +528,30 @@
         roomCode = "room_" + Date.now();
         myRole = 'p1';
 
-        db.ref('rooms').off(); // Coupe l'écoute globale pour économiser la bande passante
+        try {
+            await db.ref(`rooms/${roomCode}`).set({
+                status: "waiting",
+                songs: roomSongs,
+                players: {
+                    p1: { name: myName, avatar: myAvatarData, progress: 0, done: false, scores: {} }
+                }
+            });
 
-        await db.ref(`rooms/${roomCode}`).set({
-            status: "waiting",
-            songs: roomSongs,
-            players: {
-                p1: { name: myName, avatar: myAvatar, progress: 0, done: false, scores: {} }
-            }
-        });
-
-        // Nettoie automatiquement le salon si l'hôte ferme l'onglet avant de lancer
-        db.ref(`rooms/${roomCode}`).onDisconnect().remove();
-
-        listenToRoom();
-        showScreen('screen-lobby');
-    }
-
-    // --- REJOINDRE UN SALON EN 1 CLIC ---
-    async function joinOpenRoom(key) {
-        const myName = document.getElementById('my-name').value.trim() || "JOUEUR 2";
-        const myAvatar = document.getElementById('my-avatar').value.trim() || "https://i.imgur.com/8Km9tLL.jpg";
-
-        const snap = await db.ref(`rooms/${key}`).get();
-        if (!snap.exists()) return alert("Ce salon n'est plus disponible !");
-
-        roomCode = key;
-        myRole = 'p2';
-
-        db.ref('rooms').off(); // Coupe l'écoute de la liste globale
-
-        await db.ref(`rooms/${roomCode}/players/p2`).set({
-            name: myName,
-            avatar: myAvatar,
-            progress: 0,
-            done: false,
-            scores: {}
-        });
-
-        listenToRoom();
-        showScreen('screen-lobby');
-    }
-    
-    async function createDuoRoom() {
-        const myName = document.getElementById('my-name').value.trim() || "JOUEUR 1";
-        const myAvatar = document.getElementById('my-avatar').value.trim() || "https://i.imgur.com/8Km9tLL.jpg";
-        const size = parseInt(document.getElementById('duo-size').value) || 10;
-
-        // Récupère les chansons passées par index.html ou la saison par défaut
-        let pool = JSON.parse(localStorage.getItem('duoCandidates') || "[]");
-        if (!pool.length) {
-            const path = localStorage.getItem('currentSeasonPath') || "data/summer-2026-mix.json";
-            try {
-                const resp = await fetch(path);
-                const json = await resp.json();
-                pool = Array.isArray(json) ? json : (json.entries || json.items || json.data || []);
-            } catch (e) {
-                return alert("Impossible de charger la liste de musiques !");
-            }
+            // Supprime automatiquement le salon si l'hôte ferme la page avant de démarrer
+            db.ref(`rooms/${roomCode}`).onDisconnect().remove();
+        } catch (err) {
+            return alert("Erreur Firebase (vérifie Realtime Database) : " + err.message);
         }
-
-        // Mélange et sélectionne le nombre demandé
-        pool.sort(() => Math.random() - 0.5);
-        roomSongs = pool.slice(0, Math.min(size, pool.length)).map(s => ({
-            title: s.title || "Sans titre",
-            as: s.as || s.url || s.link || "",
-            yt: s.yt || s.youtube || "",
-            type: s.type || "OP"
-        }));
-
-        roomCode = String(Math.floor(1000 + Math.random() * 9000));
-        myRole = 'p1';
-
-        await db.ref(`rooms/${roomCode}`).set({
-            status: "waiting",
-            songs: roomSongs,
-            players: {
-                p1: { name: myName, avatar: myAvatar, progress: 0, done: false, scores: {} }
-            }
-        });
 
         listenToRoom();
         showScreen('screen-lobby');
     }
 
     // --- 2. REJOINDRE UN SALON (INVITÉ) ---
-    async function joinDuoRoom() {
-        const code = document.getElementById('join-code').value.trim();
-        if (!code) return alert("Entre un code de salon !");
-
-        const myName = document.getElementById('my-name').value.trim() || "JOUEUR 2";
-        const myAvatar = document.getElementById('my-avatar').value.trim() || "https://i.imgur.com/8Km9tLL.jpg";
-
-        const snap = await db.ref(`rooms/${code}`).get();
-        if (!snap.exists()) return alert("Ce salon n'existe pas !");
-
-        roomCode = code;
-        myRole = 'p2';
-
-        await db.ref(`rooms/${roomCode}/players/p2`).set({
-            name: myName,
-            avatar: myAvatar,
-            progress: 0,
-            done: false,
-            scores: {}
-        });
-
-        listenToRoom();
-        showScreen('screen-lobby');
-    }
+    
 
     // --- 3. SYNCHRONISATION TEMPS RÉEL FIREBASE ---
     function listenToRoom() {
-        document.getElementById('lobby-code').innerText = roomCode;
 
         db.ref(`rooms/${roomCode}`).on('value', (snapshot) => {
             const room = snapshot.val();
