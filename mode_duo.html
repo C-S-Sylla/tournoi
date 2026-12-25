@@ -3,169 +3,98 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mode DUO - Notation & Classement</title>
+    <title>Mode DUO - Studio & Notation en ligne</title>
     <link rel="preconnect" href="https://naedist.animemusicquiz.com" crossorigin>
-    
-    <!-- SDK FIREBASE COMPAT (Fonctionne directement sans serveur) -->
+    <link rel="icon" type="image/png" href="favicon.png">
+
+    <!-- SDK FIREBASE COMPAT -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
     <style>
-        :root { --bg: #090d16; --card: #1e293b; --accent: #6366f1; --text: #f8fafc; --green: #10b981; --red: #ef4444; }
+        :root { --bg: #090d16; --card: #1e293b; --accent: #6366f1; --text: #f8fafc; --green: #10b981; --red: #ef4444; --orange: #f59e0b; }
         body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; box-sizing: border-box; }
-        button { background: var(--accent); color: white; border: none; padding: 12px 22px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 1rem; transition: 0.2s; }
+        button { background: var(--accent); color: white; border: none; padding: 11px 20px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.95rem; transition: 0.2s; }
         button:hover { opacity: 0.9; transform: scale(1.02); }
         button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
-        input, select { padding: 12px; border-radius: 8px; border: 2px solid #334155; background: #0f172a; color: white; font-size: 1rem; width: 100%; box-sizing: border-box; }
-        .screen { display: none; max-width: 1000px; margin: 0 auto; }
+        input, select { padding: 11px 14px; border-radius: 8px; border: 2px solid #334155; background: #0f172a; color: white; font-size: 1rem; width: 100%; box-sizing: border-box; }
+        .screen { display: none; max-width: 1200px; margin: 0 auto; }
         .screen.active { display: block; }
-        .box { background: var(--card); border: 2px solid #334155; border-radius: 16px; padding: 25px; margin-bottom: 20px; }
+        .box { background: var(--card); border: 2px solid #334155; border-radius: 16px; padding: 22px; margin-bottom: 20px; }
+        .top-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #334155; padding-bottom: 14px; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
 
-        /* LOBBY & CHOIX */
-        .duo-split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
+        /* SETUP & LOBBY */
+        .duo-split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
         @media (max-width: 768px) { .duo-split { grid-template-columns: 1fr; } }
-        .room-code-display { font-size: 3rem; font-weight: 900; letter-spacing: 8px; color: #38bdf8; background: #0f172a; padding: 15px; border-radius: 12px; border: 2px dashed #38bdf8; text-align: center; margin: 15px 0; }
         .player-badge { display: flex; align-items: center; gap: 15px; background: #0f172a; padding: 15px; border-radius: 12px; border: 2px solid #334155; }
-        .player-badge img { width: 55px; height: 55px; border-radius: 8px; object-fit: cover; border: 2px solid #fff; }
+        .player-badge img { width: 58px; height: 58px; border-radius: 8px; object-fit: cover; border: 2px solid #fff; flex-shrink: 0; }
+
+        /* ======== STUDIO HÔTE (COMME MODE TOP) ======== */
+        .preview-section { display: flex; background: var(--card); border-radius: 14px; padding: 15px; gap: 20px; align-items: center; border: 2px solid #334155; flex-wrap: wrap; margin-bottom: 20px; }
+        .preview-box { width: 320px; max-width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 10px; overflow: hidden; flex-shrink: 0; }
+        .preview-box video, .preview-box iframe { width: 100%; height: 100%; border: none; object-fit: cover; }
+
+        .timeline-section { background: #0f172a; border: 2px dashed #475569; border-radius: 14px; padding: 18px; margin-bottom: 20px; }
+        .timeline-track { display: flex; gap: 12px; overflow-x: auto; padding: 10px 4px; scroll-behavior: smooth; }
+        .timeline-track::-webkit-scrollbar { height: 8px; }
+        .timeline-track::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 4px; }
+        .timeline-slot { flex: 0 0 145px; height: 175px; background: #1e293b; border: 2px dashed #64748b; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; box-sizing: border-box; overflow: hidden; user-select: none; }
+        .timeline-slot.drag-over { border-color: #38bdf8; background: rgba(56, 189, 248, 0.15); }
+        .timeline-slot.filled { border: 2px solid var(--green); background: #0f172a; justify-content: flex-start; cursor: grab; }
+        .slot-rank { position: absolute; top: 5px; left: 5px; background: #fff; color: #000; font-weight: 900; font-size: 0.8rem; width: 24px; height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; z-index: 5; }
+        .slot-remove-btn { position: absolute; top: 5px; right: 5px; background: var(--red); color: #fff; border: none; width: 22px; height: 22px; border-radius: 50%; cursor: pointer; font-size: 0.75rem; display: flex; align-items: center; justify-content: center; z-index: 5; padding: 0; }
+        .slot-thumb { width: 100%; height: 90px; object-fit: cover; background: #000; }
+        .slot-title { font-size: 0.73rem; padding: 6px; text-align: center; font-weight: bold; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+
+        .pool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 14px; max-height: 400px; overflow-y: auto; padding: 6px; }
+        .pool-card { background: #0f172a; border: 1px solid #475569; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; cursor: grab; user-select: none; transition: 0.2s; }
+        .pool-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+        .pool-card.placed { opacity: 0.35; filter: grayscale(80%); cursor: not-allowed; }
+        .pool-thumb { width: 100%; height: 98px; object-fit: cover; background: #000; }
+        .pool-info { padding: 8px; display: flex; flex-direction: column; justify-content: space-between; flex: 1; }
+        .pool-title { font-size: 0.8rem; font-weight: bold; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pool-actions { display: flex; gap: 6px; }
+        .pool-actions button { flex: 1; padding: 6px; font-size: 0.75rem; }
 
         /* PHASE DE NOTATION */
-        .rate-video-box { width: 100%; max-width: 720px; aspect-ratio: 16/9; background: #000; border-radius: 12px; overflow: hidden; margin: 0 auto 20px auto; border: 2px solid #334155; }
+        .rate-video-box { width: 100%; max-width: 740px; aspect-ratio: 16/9; background: #000; border-radius: 12px; overflow: hidden; margin: 0 auto 18px auto; border: 2px solid #334155; }
         .rate-video-box video, .rate-video-box iframe { width: 100%; height: 100%; border: none; object-fit: cover; }
         .slider-box { max-width: 600px; margin: 0 auto; background: #0f172a; padding: 20px; border-radius: 14px; border: 2px solid var(--accent); text-align: center; }
         input[type="range"] { width: 100%; accent-color: #38bdf8; cursor: pointer; height: 10px; padding: 0; border: none; }
         .score-big { font-size: 2.8rem; font-weight: 900; color: #38bdf8; margin: 10px 0; }
 
-        /* ======== MONTAGE FINAL (FIDÈLE À TA CAPTURE D'ÉCRAN) ======== */
-        #montage-stage {
-            display: flex;
-            width: 95vw;
-            max-width: 1250px;
-            aspect-ratio: 16 / 9;
-            background: #000;
-            margin: 0 auto;
-            border: 3px solid #334155;
-            border-radius: 10px;
-            overflow: hidden;
-            box-shadow: 0 15px 40px rgba(0,0,0,0.8);
-        }
-
-        /* Zone Vidéo Principale + Bandeau bas */
-        .montage-left {
-            flex: 1;
-            position: relative;
-            background: #000;
-            overflow: hidden;
-        }
-        .montage-deck {
-            position: absolute;
-            top: 0; left: 0; width: 100%; height: 100%;
-            object-fit: cover; border: none;
-            display: none;
-        }
+        /* MONTAGE FINAL (FIDÈLE À TA CAPTURE) */
+        #montage-stage { display: flex; width: 95vw; max-width: 1250px; aspect-ratio: 16 / 9; background: #000; margin: 0 auto; border: 3px solid #334155; border-radius: 10px; overflow: hidden; box-shadow: 0 15px 40px rgba(0,0,0,0.8); }
+        .montage-left { flex: 1; position: relative; background: #000; overflow: hidden; }
+        .montage-deck { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; border: none; display: none; }
         .montage-deck.active { display: block; }
+        .montage-bottom-bar { position: absolute; bottom: 0; left: 0; width: 100%; background: rgba(0, 0, 0, 0.92); border-top: 3px solid #fff; padding: 10px 18px; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; z-index: 20; }
+        .montage-title { font-size: 1.35rem; font-weight: 900; color: #fff; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 15px; }
+        .montage-average { font-size: 1.4rem; font-weight: 900; color: #fff; border-left: 4px solid #fff; padding-left: 14px; white-space: nowrap; flex-shrink: 0; }
+        .montage-timer-line { position: absolute; bottom: 0; left: 0; height: 4px; width: 0%; background: #38bdf8; z-index: 25; }
 
-        /* Bandeau du bas (Rang + Titre + AVERAGE à droite) */
-        .montage-bottom-bar {
-            position: absolute;
-            bottom: 0; left: 0; width: 100%;
-            background: rgba(0, 0, 0, 0.92);
-            border-top: 3px solid #fff;
-            padding: 10px 18px;
-            box-sizing: border-box;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            z-index: 20;
-        }
-        .montage-title {
-            font-size: 1.35rem;
-            font-weight: 900;
-            color: #fff;
-            text-transform: uppercase;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            padding-right: 15px;
-        }
-        .montage-average {
-            font-size: 1.4rem;
-            font-weight: 900;
-            color: #fff;
-            border-left: 4px solid #fff;
-            padding-left: 14px;
-            white-space: nowrap;
-            flex-shrink: 0;
-        }
-        .montage-timer-line {
-            position: absolute; bottom: 0; left: 0; height: 4px; width: 0%; background: #38bdf8; z-index: 25;
-        }
-
-        /* Colonne de droite (Style NINJA / KUMA de ta capture) */
-        .montage-sidebar {
-            width: 175px;
-            background: #000;
-            border-left: 3px solid #fff;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-around;
-            padding: 10px;
-            box-sizing: border-box;
-            flex-shrink: 0;
-            z-index: 20;
-        }
-        .duo-player-panel {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 6px;
-        }
-        .duo-name-box {
-            width: 100%;
-            background: #000;
-            border: 3px solid #fff;
-            color: #fff;
-            font-weight: 900;
-            font-size: 1.1rem;
-            padding: 4px 0;
-            text-align: center;
-            text-transform: uppercase;
-        }
-        .duo-avatar-box {
-            width: 100%;
-            height: 115px;
-            border: 3px solid #fff;
-            background: #111;
-            overflow: hidden;
-        }
-        .duo-avatar-box img {
-            width: 100%; height: 100%; object-fit: cover;
-        }
-        .duo-score-box {
-            width: 75%;
-            background: #000;
-            border: 3px solid #fff;
-            color: #fff;
-            font-weight: 900;
-            font-size: 1.4rem;
-            padding: 4px 0;
-            text-align: center;
-        }
+        .montage-sidebar { width: 175px; background: #000; border-left: 3px solid #fff; display: flex; flex-direction: column; justify-content: space-around; padding: 10px; box-sizing: border-box; flex-shrink: 0; z-index: 20; }
+        .duo-player-panel { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+        .duo-name-box { width: 100%; background: #000; border: 3px solid #fff; color: #fff; font-weight: 900; font-size: 1.05rem; padding: 4px 0; text-align: center; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .duo-avatar-box { width: 100%; height: 115px; border: 3px solid #fff; background: #111; overflow: hidden; }
+        .duo-avatar-box img { width: 100%; height: 100%; object-fit: cover; }
+        .duo-score-box { width: 75%; background: #000; border: 3px solid #fff; color: #fff; font-weight: 900; font-size: 1.4rem; padding: 4px 0; text-align: center; }
     </style>
 </head>
 <body>
 
 <!-- ========================================================= -->
-<!-- ÉCRAN 1 : PROFIL + CRÉER OU REJOINDRE UN SALON            -->
+<!-- ÉCRAN 1 : PROFIL + CRÉER OU REJOINDRE                     -->
 <!-- ========================================================= -->
 <div id="screen-setup" class="screen active">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+    <div class="top-header">
         <h1 style="margin:0; color:#38bdf8;">👥 Mode DUO - Vote à 2 en ligne</h1>
         <button onclick="window.location.href='index.html'" style="background:#475569;">🏠 Menu</button>
     </div>
 
     <div class="box">
         <h3 style="margin-top:0; color:#38bdf8;">1. Ton Profil</h3>
-        <div class="duo-split" style="margin-top:10px; align-items:center;">
+        <div class="duo-split" style="align-items:center;">
             <div>
                 <label style="display:block; margin-bottom:6px; font-weight:bold;">Ton Pseudo :</label>
                 <input type="text" id="my-name" placeholder="Ex: NINJA" maxlength="14" value="JOUEUR">
@@ -173,7 +102,7 @@
             <div>
                 <label style="display:block; margin-bottom:6px; font-weight:bold;">Ton Avatar (Glisse une image ou clique) :</label>
                 <div id="avatar-dropzone" onclick="document.getElementById('avatar-file-input').click()" style="display:flex; align-items:center; gap:12px; background:#0f172a; border:2px dashed #38bdf8; border-radius:10px; padding:10px 14px; cursor:pointer; transition:0.2s;">
-                    <img id="my-avatar-preview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%231e293b' width='100' height='100'/%3E%3Ctext x='50' y='65' font-size='48' text-anchor='middle' fill='%2394a3b8'%3E%F0%9F%91%A4%3C/text%3E%3C/svg%3E" style="width:52px; height:52px; border-radius:8px; object-fit:cover; border:2px solid #fff; flex-shrink:0;">
+                    <img id="my-avatar-preview" src="" style="width:52px; height:52px; border-radius:8px; object-fit:cover; border:2px solid #fff; flex-shrink:0;">
                     <div id="avatar-drop-text" style="text-align:left; font-size:0.85rem; color:#94a3b8;">
                         Glisse ton image ici<br><span style="font-size:0.75rem; color:#64748b;">(ou clique pour choisir un fichier)</span>
                     </div>
@@ -184,31 +113,86 @@
     </div>
 
     <div class="duo-split">
-        <!-- CRÉER -->
+        <!-- CRÉER (Ouvre le Studio de sélection) -->
         <div class="box" style="display:flex; flex-direction:column; justify-content:space-between;">
             <div>
-                <h2 style="margin-top:0; color:#10b981;">Créer un Salon</h2>
-                <p style="color:#94a3b8;">Crée un salon ouvert et attends qu'un joueur rejoigne.</p>
+                <h2 style="margin-top:0; color:#10b981;">➕ Créer un Salon</h2>
+                <p style="color:#94a3b8;">Choisis tes musiques comme dans le Mode TOP (ou en aléatoire), puis ouvre le salon.</p>
                 <label style="display:block; margin-bottom:6px; font-weight:bold;">Nombre de vidéos :</label>
                 <select id="duo-size" style="margin-bottom:15px;">
                     <option value="5">5 vidéos (Rapide)</option>
                     <option value="10" selected>10 vidéos</option>
                     <option value="16">16 vidéos</option>
+                    <option value="20">20 vidéos</option>
                     <option value="32">32 vidéos</option>
                 </select>
             </div>
-            <button onclick="createDuoRoom()" style="width:100%; background:var(--green); padding:14px; font-size:1.1rem;">🚀 Créer le Salon</button>
+            <button onclick="openHostStudio()" style="width:100%; background:var(--green); padding:14px; font-size:1.1rem;">🎬 Choisir les musiques & Créer</button>
         </div>
 
         <!-- REJOINDRE RAPIDE (1 SEUL BOUTON) -->
         <div class="box" style="display:flex; flex-direction:column; justify-content:space-between;">
             <div>
                 <h2 style="margin-top:0; color:#38bdf8;">🔗 Rejoindre</h2>
-                <p style="color:#94a3b8;">Rejoins directement le salon en attente.</p>
+                <p style="color:#94a3b8;">Premier arrivé, premier servi ! Rejoins directement le salon en attente.</p>
                 <div id="join-status-msg" style="color:#f87171; font-weight:bold; min-height:24px; margin:15px 0;"></div>
             </div>
             <button onclick="quickJoinRoom()" style="width:100%; padding:14px; font-size:1.1rem;">👋 Rejoindre</button>
         </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- ÉCRAN 1.5 : STUDIO DE SÉLECTION DE L'HÔTE (COMME TOP)     -->
+<!-- ========================================================= -->
+<div id="screen-host-studio" class="screen">
+    <div class="top-header">
+        <div>
+            <h1 style="margin:0; color:#38bdf8;">🎬 Sélection des musiques du DUO</h1>
+            <p style="margin:4px 0 0 0; color:#94a3b8;">Écoute, choisis tes musiques ou clique sur <b>Remplir au hasard</b>, puis ouvre le salon !</p>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button onclick="cancelStudio()" style="background:#475569;">↩ Retour</button>
+            <button id="studio-open-room-btn" onclick="createDuoRoom()" style="background:var(--green); font-size:1.05rem;">🚀 Ouvrir le Salon</button>
+        </div>
+    </div>
+
+    <!-- Lecteur de prévisualisation -->
+    <div class="preview-section">
+        <div class="preview-box" id="studio-preview-box">
+            <div style="height:100%; display:flex; align-items:center; justify-content:center; color:#64748b; padding:10px; text-align:center;">
+                Clique sur "🎧 Écouter" pour prévisualiser
+            </div>
+        </div>
+        <div style="flex:1; min-width:220px;">
+            <h3 id="studio-prev-title" style="margin:0 0 8px 0;">Sélectionne un morceau</h3>
+            <p style="color:#94a3b8; margin:0 0 12px 0;">Ces musiques seront envoyées à toi et au Joueur 2 pour la notation secrète.</p>
+            <button id="studio-prev-add-btn" style="display:none;" onclick="addPreviewedToDuo()">+ Ajouter à la sélection</button>
+        </div>
+    </div>
+
+    <!-- Axe des morceaux sélectionnés -->
+    <div class="timeline-section">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <span style="font-weight:bold; font-size:1.05rem; color:#38bdf8;">🎞️ MUSIQUES DU SALON :</span>
+            <div style="display:flex; align-items:center; gap:10px;">
+                <button onclick="clearStudioSlots()" style="background:#ef4444; padding:6px 12px; font-size:0.8rem;">🗑️ Vider</button>
+                <span id="studio-selected-count" style="font-weight:bold; color:#94a3b8;">0 / 10</span>
+            </div>
+        </div>
+        <div class="timeline-track" id="studio-selected-track"></div>
+    </div>
+
+    <!-- Réserve + Recherche + Bouton Random -->
+    <div class="box">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:15px;">
+            <h3 style="margin:0; color:#38bdf8;">📦 RÉSERVE DES MUSIQUES</h3>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                <input type="text" id="studio-pool-search" placeholder="🔍 Filtrer un anime..." oninput="renderDuoPool()" style="width:230px; padding:8px 12px;">
+                <button onclick="fillDuoRandomly()" style="background:var(--orange); padding:9px 14px; font-size:0.9rem;">🎲 Remplir au hasard</button>
+            </div>
+        </div>
+        <div class="pool-grid" id="studio-pool-grid"></div>
     </div>
 </div>
 
@@ -218,18 +202,19 @@
 <div id="screen-lobby" class="screen">
     <div class="box" style="text-align:center;">
         <h2 style="margin-top:0; color:#38bdf8;">⏳ Salle d'attente</h2>
-        <p style="color:#10b981; font-weight:bold;">Salon ouvert et visible par tous !</p>
+        <p style="color:#10b981; font-weight:bold; margin-bottom:5px;">🟢 Salon ouvert et visible par tous !</p>
+        <p id="lobby-song-count" style="color:#94a3b8; margin-top:0;">10 vidéos prêtes</p>
 
         <div class="duo-split" style="text-align:left;">
-            <div class="player-badge" id="lobby-p1">
-                <img id="lobby-p1-img" src="" referrerpolicy="no-referrer">
+            <div class="player-badge">
+                <img id="lobby-p1-img" src="">
                 <div>
                     <div style="font-size:0.8rem; color:#38bdf8;">HÔTE (Joueur 1)</div>
                     <div id="lobby-p1-name" style="font-size:1.2rem; font-weight:bold;">En attente...</div>
                 </div>
             </div>
-            <div class="player-badge" id="lobby-p2">
-                <img id="lobby-p2-img" src="https://via.placeholder.com/60/1e293b/64748b?text=?" referrerpolicy="no-referrer">
+            <div class="player-badge">
+                <img id="lobby-p2-img" src="">
                 <div>
                     <div style="font-size:0.8rem; color:#f472b6;">INVITÉ (Joueur 2)</div>
                     <div id="lobby-p2-name" style="font-size:1.2rem; font-weight:bold; color:#64748b;">En attente du joueur 2...</div>
@@ -237,17 +222,22 @@
             </div>
         </div>
 
-        <button id="host-start-btn" onclick="hostStartRating()" disabled style="margin-top:25px; width:100%; max-width:400px; background:var(--green); font-size:1.2rem;">
-            En attente du Joueur 2... ⏳
-        </button>
+        <div style="margin-top:25px; display:flex; flex-direction:column; align-items:center; gap:12px;">
+            <button id="host-start-btn" onclick="hostStartRating()" disabled style="width:100%; max-width:400px; background:var(--green); font-size:1.2rem;">
+                En attente du Joueur 2... ⏳
+            </button>
+            <button onclick="leaveLobby()" style="background:#ef4444; padding:10px 20px; font-size:0.9rem;">
+                ❌ Annuler / Quitter le salon
+            </button>
+        </div>
     </div>
 </div>
 
 <!-- ========================================================= -->
-<!-- ÉCRAN 3 : PHASE DE NOTATION SECRÈTE (SUR 10 PAR 0.1)      -->
+<!-- ÉCRAN 3 : NOTATION SECRÈTE (0.0 à 10.0 par 0.1)           -->
 <!-- ========================================================= -->
 <div id="screen-rating" class="screen">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+    <div class="top-header">
         <h2 style="margin:0; color:#38bdf8;" id="rating-counter">Vidéo 1 / 10</h2>
         <div id="opponent-status" style="background:#1e293b; padding:8px 15px; border-radius:20px; border:1px solid #475569; font-size:0.9rem; color:#94a3b8;">
             🔒 Notes secrètes | Adversaire : 0 / 10
@@ -287,20 +277,21 @@
 </div>
 
 <!-- ========================================================= -->
-<!-- ÉCRAN 5 : MONTAGE FINAL (VIDÉO + SIDEBAR NOTES + AVERAGE) -->
+<!-- ÉCRAN 5 : MONTAGE FINAL (VIDÉO + SIDEBAR + AVERAGE)       -->
 <!-- ========================================================= -->
 <div id="screen-montage" class="screen" style="max-width:1300px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+    <div class="top-header">
         <h2 style="margin:0; color:#10b981;">🎬 RÉVÉLATION DU CLASSEMENT DUO</h2>
-        <div style="display:flex; gap:10px;">
-            <button onclick="skipMontageClip()" style="background:#3b82f6;">⏭️ Suivant</button>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button onclick="prevMontageClip()" style="background:#475569;">⏮️ Précédent</button>
+            <button id="m-pause-btn" onclick="toggleMontagePause()" style="background:#3b82f6;">⏸️ Pause</button>
+            <button onclick="skipMontageClip()" style="background:#6366f1;">⏭️ Suivant</button>
             <button onclick="toggleMontageFullScreen()" style="background:#334155;">🖥️ Plein écran</button>
             <button onclick="window.location.href='index.html'" style="background:#475569;">🏠 Menu</button>
         </div>
     </div>
 
     <div id="montage-stage">
-        <!-- GAUCHE : VIDÉO + TITRE + AVERAGE -->
         <div class="montage-left">
             <video id="m-vid" class="montage-deck" playsinline></video>
             <div id="m-yt" class="montage-deck"></div>
@@ -312,29 +303,28 @@
             <div class="montage-timer-line" id="m-timer-bar"></div>
         </div>
 
-        <!-- DROITE : COLONNE JOUEURS (Style NINJA / KUMA) -->
         <div class="montage-sidebar">
             <div class="duo-player-panel">
                 <div class="duo-name-box" id="m-p1-name">JOUEUR 1</div>
-                <div class="duo-avatar-box"><img id="m-p1-avatar" src="" referrerpolicy="no-referrer"></div>
+                <div class="duo-avatar-box"><img id="m-p1-avatar" src=""></div>
                 <div class="duo-score-box" id="m-p1-score">0.0</div>
             </div>
 
             <div class="duo-player-panel">
                 <div class="duo-name-box" id="m-p2-name">JOUEUR 2</div>
-                <div class="duo-avatar-box"><img id="m-p2-avatar" src="" referrerpolicy="no-referrer"></div>
+                <div class="duo-avatar-box"><img id="m-p2-avatar" src=""></div>
                 <div class="duo-score-box" id="m-p2-score">0.0</div>
             </div>
         </div>
     </div>
 </div>
 
-<!-- API YOUTUBE POUR LE MONTAGE -->
+<!-- API YOUTUBE -->
 <script src="https://www.youtube.com/iframe_api"></script>
 
 <script>
     // =========================================================================
-    // 🔥 COLLE TON OBJET firebaseConfig ICI (Depuis la console Firebase) 🔥
+    // CONFIGURATION FIREBASE (Ton projet duo-tournoi)
     // =========================================================================
     const firebaseConfig = {
         apiKey: "AIzaSyDQKKGti_4p43kKsv7vAqKp5gymY9WWBZ4",
@@ -350,16 +340,30 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
 
-    // Variables de partie
+    // Avatars par défaut (SVG local = ne casse jamais)
+    const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%231e293b' width='100' height='100'/%3E%3Ctext x='50' y='65' font-size='48' text-anchor='middle' fill='%2394a3b8'%3E%F0%9F%91%A4%3C/text%3E%3C/svg%3E";
+    const WAITING_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%231e293b' width='100' height='100'/%3E%3Ctext x='50' y='65' font-size='48' text-anchor='middle' fill='%2364748b'%3E%3F%3C/text%3E%3C/svg%3E";
+
+    // Variables globales
+    let myAvatarData = localStorage.getItem('duoMyAvatar') || DEFAULT_AVATAR;
     let roomCode = null;
-    let myRole = null; // 'p1' ou 'p2'
+    let myRole = null;
     let roomSongs = [];
     let myScores = {};
     let rateIndex = 0;
+
+    // Variables Studio Hôte
+    let duoPoolSongs = [];
+    let duoTargetSize = 10;
+    let studioSlots = [];
+    let studioPreviewedIndex = null;
+
+    // Variables Montage Final
     let montageStarted = false;
     let rankedMontageList = [];
     let montageIndex = 0;
     let mTimerInterval = null;
+    let mPaused = false;
     let mYtPlayer = null;
     let mYtReady = false;
 
@@ -375,34 +379,26 @@
         document.getElementById(id).classList.add('active');
     }
 
-    // --- 1. CRÉER UN SALON (HÔTE) ---
+    function getThumb(item) {
+        if (!item) return "";
+        if (item.thumb && typeof item.thumb === 'string' && item.thumb.trim()) return item.thumb.trim();
+        if (item.yt && typeof item.yt === 'string' && item.yt.trim()) return `https://img.youtube.com/vi/${item.yt.trim()}/mqdefault.jpg`;
+        return "";
+    }
 
-
-    // --- CRÉER UN SALON OUVERT ---
-    // ==========================================
-    // GESTION DE L'AVATAR (DRAG & DROP + COMPRESSION AUTO)
-    // ==========================================
-    const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%231e293b' width='100' height='100'/%3E%3Ctext x='50' y='65' font-size='48' text-anchor='middle' fill='%2394a3b8'%3E%F0%9F%91%A4%3C/text%3E%3C/svg%3E";
-    let myAvatarData = localStorage.getItem('duoMyAvatar') || DEFAULT_AVATAR;
-
-    // Restaure le pseudo et l'avatar mémorisés
+    // =========================================================
+    // 1. PROFIL & DRAG & DROP AVATAR
+    // =========================================================
     (function initProfileUI() {
         const savedName = localStorage.getItem('duoMyName');
         if (savedName) document.getElementById('my-name').value = savedName;
         document.getElementById('my-avatar-preview').src = myAvatarData;
+        document.getElementById('lobby-p2-img').src = WAITING_AVATAR;
 
         const dz = document.getElementById('avatar-dropzone');
         if (!dz) return;
-
-        dz.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dz.style.borderColor = '#10b981';
-            dz.style.background = 'rgba(16, 185, 129, 0.12)';
-        });
-        dz.addEventListener('dragleave', () => {
-            dz.style.borderColor = '#38bdf8';
-            dz.style.background = '#0f172a';
-        });
+        dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.style.borderColor = '#10b981'; dz.style.background = 'rgba(16,185,129,0.12)'; });
+        dz.addEventListener('dragleave', () => { dz.style.borderColor = '#38bdf8'; dz.style.background = '#0f172a'; });
         dz.addEventListener('drop', (e) => {
             e.preventDefault();
             dz.style.borderColor = '#38bdf8';
@@ -412,26 +408,18 @@
         });
     })();
 
-    // Compresse l'image en 200x200 JPEG léger (~10 Ko) pour un envoi instantané sur Firebase
     function handleAvatarFile(file) {
-        if (!file || !file.type.startsWith('image/')) {
-            return alert("Glisse un fichier image valide (PNG, JPG, WEBP, etc.) !");
-        }
+        if (!file || !file.type.startsWith('image/')) return alert("Glisse une image valide (PNG, JPG, WEBP...) !");
         const reader = new FileReader();
         reader.onload = (ev) => {
             const img = new Image();
             img.onload = () => {
                 const size = 200;
                 const canvas = document.createElement('canvas');
-                canvas.width = size;
-                canvas.height = size;
+                canvas.width = size; canvas.height = size;
                 const ctx = canvas.getContext('2d');
-
-                // Recadrage carré centré propre
                 const minSide = Math.min(img.width, img.height);
-                const sx = (img.width - minSide) / 2;
-                const sy = (img.height - minSide) / 2;
-                ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+                ctx.drawImage(img, (img.width - minSide) / 2, (img.height - minSide) / 2, minSide, minSide, 0, 0, size, size);
 
                 myAvatarData = canvas.toDataURL('image/jpeg', 0.78);
                 localStorage.setItem('duoMyAvatar', myAvatarData);
@@ -443,69 +431,20 @@
         reader.readAsDataURL(file);
     }
 
-    // ==========================================
-    // CRÉER UN SALON OUVERT
-    // ==========================================
-     
-    // ==========================================
-    // REJOINDRE RAPIDE (PREMIER ARRIVÉ, PREMIER SERVI)
-    // ==========================================
-    async function quickJoinRoom() {
-        const msgEl = document.getElementById('join-status-msg');
-        msgEl.style.color = "#38bdf8";
-        msgEl.innerText = "🔍 Recherche d'un salon en attente...";
-
-        const myName = document.getElementById('my-name').value.trim() || "JOUEUR 2";
-        localStorage.setItem('duoMyName', myName);
-
-        const snap = await db.ref('rooms').get();
-        const rooms = snap.val() || {};
-
-        // Cherche les salons ouverts sans Joueur 2
-        const waitingKeys = Object.keys(rooms).filter(k => {
-            const r = rooms[k];
-            return r && r.status === "waiting" && r.players && r.players.p1 && !r.players.p2;
-        });
-
-        if (waitingKeys.length === 0) {
-            msgEl.style.color = "#f87171";
-            msgEl.innerText = "⚠️ Il n'y a pas de salon en attente pour le moment.";
-            return;
-        }
-
-        // Essaie de réserver la place (transaction = vrai premier arrivé, premier servi)
-        for (const key of waitingKeys) {
-            const tx = await db.ref(`rooms/${key}/players/p2`).transaction((current) => {
-                if (current === null) {
-                    return { name: myName, avatar: myAvatarData, progress: 0, done: false, scores: {} };
-                }
-                return; // Déjà pris par quelqu'un d'autre
-            });
-
-            if (tx.committed) {
-                roomCode = key;
-                myRole = 'p2';
-                msgEl.innerText = "";
-                listenToRoom();
-                showScreen('screen-lobby');
-                return;
-            }
-        }
-
-        msgEl.style.color = "#f87171";
-        msgEl.innerText = "⚠️ Il n'y a pas de salon en attente pour le moment.";
-    }
-    
-    async function createDuoRoom() {
+    // =========================================================
+    // 2. STUDIO DE SÉLECTION DE L'HÔTE (COMME MODE TOP)
+    // =========================================================
+    async function openHostStudio() {
         const myName = document.getElementById('my-name').value.trim() || "JOUEUR 1";
         localStorage.setItem('duoMyName', myName);
-        const size = parseInt(document.getElementById('duo-size').value) || 10;
+        duoTargetSize = parseInt(document.getElementById('duo-size').value) || 10;
 
         let pool = JSON.parse(localStorage.getItem('duoCandidates') || "[]");
         if (!pool.length) {
             const path = localStorage.getItem('currentSeasonPath') || "data/summer-2026-mix.json";
             try {
                 const resp = await fetch(path);
+                if (!resp.ok) throw new Error("Fichier introuvable");
                 const json = await resp.json();
                 pool = Array.isArray(json) ? json : (json.entries || json.items || json.data || []);
             } catch (e) {
@@ -513,15 +452,212 @@
             }
         }
 
-        if (!pool.length) {
-            return alert("Aucune musique trouvée pour créer le salon !");
-        }
+        if (!pool.length) return alert("Aucune musique disponible dans cette saison !");
 
-        pool.sort(() => Math.random() - 0.5);
-        roomSongs = pool.slice(0, Math.min(size, pool.length)).map(s => ({
-            title: s.title || "Sans titre",
+        duoPoolSongs = pool.map((s, idx) => ({
+            title: s.title || `Anime ${idx + 1}`,
             as: s.as || s.url || s.link || "",
             yt: s.yt || s.youtube || "",
+            thumb: s.thumb || "",
+            type: s.type || "OP",
+            _poolIndex: idx
+        }));
+
+        duoTargetSize = Math.min(duoTargetSize, duoPoolSongs.length);
+        studioSlots = new Array(duoTargetSize).fill(null);
+
+        renderDuoTimeline();
+        renderDuoPool();
+        showScreen('screen-host-studio');
+    }
+
+    function cancelStudio() {
+        document.getElementById('studio-preview-box').innerHTML = "";
+        showScreen('screen-setup');
+    }
+
+    function renderDuoTimeline() {
+        const track = document.getElementById('studio-selected-track');
+        track.innerHTML = "";
+        let filled = 0;
+
+        studioSlots.forEach((slotItem, slotIdx) => {
+            const slotEl = document.createElement('div');
+            slotEl.className = `timeline-slot ${slotItem ? 'filled' : ''}`;
+
+            if (slotItem) {
+                slotEl.draggable = true;
+                slotEl.ondragstart = (e) => {
+                    e.dataTransfer.setData('source-type', 'timeline');
+                    e.dataTransfer.setData('source-slot', slotIdx);
+                    slotEl.style.opacity = '0.4';
+                };
+                slotEl.ondragend = () => { slotEl.style.opacity = '1'; };
+            }
+
+            slotEl.ondragover = (e) => { e.preventDefault(); slotEl.classList.add('drag-over'); };
+            slotEl.ondragleave = () => { slotEl.classList.remove('drag-over'); };
+            slotEl.ondrop = (e) => {
+                e.preventDefault();
+                slotEl.classList.remove('drag-over');
+                const sourceType = e.dataTransfer.getData('source-type');
+                if (sourceType === 'timeline') {
+                    const from = parseInt(e.dataTransfer.getData('source-slot'));
+                    if (!isNaN(from) && from !== slotIdx) {
+                        const tmp = studioSlots[slotIdx];
+                        studioSlots[slotIdx] = studioSlots[from];
+                        studioSlots[from] = tmp;
+                        renderDuoTimeline();
+                        renderDuoPool();
+                    }
+                } else {
+                    const songIdx = parseInt(e.dataTransfer.getData('text/plain'));
+                    if (!isNaN(songIdx)) placeInStudioSlot(songIdx, slotIdx);
+                }
+            };
+
+            if (slotItem) {
+                filled++;
+                const thumb = getThumb(slotItem);
+                slotEl.innerHTML = `
+                    <div class="slot-rank">${slotIdx + 1}</div>
+                    <button class="slot-remove-btn" onclick="removeFromStudioSlot(${slotIdx})">✕</button>
+                    ${thumb ? `<img src="${thumb}" class="slot-thumb" referrerpolicy="no-referrer" onerror="this.style.display='none'">` : `<div style="height:90px; background:#1e293b; display:flex; align-items:center; justify-content:center; width:100%;">🎵</div>`}
+                    <div class="slot-title">${slotItem.title}</div>
+                `;
+                slotEl.onclick = (e) => {
+                    if (!e.target.classList.contains('slot-remove-btn')) previewStudioSong(slotItem._poolIndex);
+                };
+            } else {
+                slotEl.innerHTML = `
+                    <div class="slot-rank">${slotIdx + 1}</div>
+                    <span style="color:#64748b; font-size:0.78rem; text-align:center; padding:8px;">Glisse ou clique +</span>
+                `;
+            }
+
+            track.appendChild(slotEl);
+        });
+
+        document.getElementById('studio-selected-count').innerText = `${filled} / ${duoTargetSize}`;
+        document.getElementById('studio-open-room-btn').innerText = `🚀 Ouvrir le Salon (${filled}/${duoTargetSize})`;
+    }
+
+    function renderDuoPool() {
+        const grid = document.getElementById('studio-pool-grid');
+        if (!grid) return;
+        grid.innerHTML = "";
+
+        const query = (document.getElementById('studio-pool-search')?.value || "").toLowerCase().trim();
+
+        duoPoolSongs.forEach((song, idx) => {
+            if (query && !song.title.toLowerCase().includes(query)) return;
+
+            const isPlaced = studioSlots.some(s => s && s._poolIndex === idx);
+            const thumb = getThumb(song);
+
+            const card = document.createElement('div');
+            card.className = `pool-card ${isPlaced ? 'placed' : ''}`;
+            card.draggable = !isPlaced;
+            card.ondragstart = (e) => {
+                e.dataTransfer.setData('source-type', 'pool');
+                e.dataTransfer.setData('text/plain', idx);
+            };
+
+            card.innerHTML = `
+                ${thumb ? `<img src="${thumb}" class="pool-thumb" referrerpolicy="no-referrer" onerror="this.style.display='none'">` : `<div style="height:98px; background:#111827; display:flex; align-items:center; justify-content:center;">🎵</div>`}
+                <div class="pool-info">
+                    <div class="pool-title" title="${song.title}">${song.title}</div>
+                    <div class="pool-actions">
+                        <button onclick="previewStudioSong(${idx})" style="background:#334155;">🎧 Écouter</button>
+                        ${!isPlaced ? `<button onclick="placeInFirstEmptyStudioSlot(${idx})" style="background:var(--accent);">+ Ajouter</button>` : `<span style="font-size:0.75rem; color:#10b981; align-self:center; font-weight:bold;">✓ Ajouté</span>`}
+                    </div>
+                </div>
+            `;
+            grid.appendChild(card);
+        });
+    }
+
+    function previewStudioSong(idx) {
+        const song = duoPoolSongs[idx];
+        if (!song) return;
+        studioPreviewedIndex = idx;
+        document.getElementById('studio-prev-title').innerText = song.title;
+        document.getElementById('studio-prev-add-btn').style.display = 'inline-block';
+
+        const box = document.getElementById('studio-preview-box');
+        if (song.as) {
+            box.innerHTML = `<video src="${song.as}" controls autoplay playsinline></video>`;
+        } else if (song.yt) {
+            box.innerHTML = `<iframe src="https://www.youtube.com/embed/${song.yt.trim()}?autoplay=1" allow="autoplay" allowfullscreen></iframe>`;
+        } else {
+            box.innerHTML = `<div style="height:100%; display:flex; align-items:center; justify-content:center; color:#ef4444;">⚠️ Aucun lien</div>`;
+        }
+    }
+
+    function addPreviewedToDuo() {
+        if (studioPreviewedIndex !== null) placeInFirstEmptyStudioSlot(studioPreviewedIndex);
+    }
+
+    function placeInStudioSlot(songIdx, slotIdx) {
+        const song = duoPoolSongs[songIdx];
+        if (!song) return;
+        studioSlots = studioSlots.map(s => (s && s._poolIndex === songIdx ? null : s));
+        studioSlots[slotIdx] = { ...song };
+        renderDuoTimeline();
+        renderDuoPool();
+    }
+
+    function placeInFirstEmptyStudioSlot(songIdx) {
+        const emptyIdx = studioSlots.findIndex(s => s === null);
+        if (emptyIdx === -1) return alert("Toutes les places sont déjà remplies ! Retire une musique d'abord.");
+        placeInStudioSlot(songIdx, emptyIdx);
+    }
+
+    function removeFromStudioSlot(slotIdx) {
+        studioSlots[slotIdx] = null;
+        renderDuoTimeline();
+        renderDuoPool();
+    }
+
+    function clearStudioSlots() {
+        studioSlots = new Array(duoTargetSize).fill(null);
+        renderDuoTimeline();
+        renderDuoPool();
+    }
+
+    function fillDuoRandomly() {
+        const available = duoPoolSongs
+            .filter(song => !studioSlots.some(slot => slot && slot._poolIndex === song._poolIndex))
+            .sort(() => Math.random() - 0.5);
+
+        let ptr = 0;
+        for (let i = 0; i < studioSlots.length; i++) {
+            if (studioSlots[i] === null && ptr < available.length) {
+                studioSlots[i] = { ...available[ptr++] };
+            }
+        }
+        renderDuoTimeline();
+        renderDuoPool();
+    }
+
+    // =========================================================
+    // 3. CRÉATION & REJOINDRE RAPIDE (FIREBASE)
+    // =========================================================
+    async function createDuoRoom() {
+        const chosen = studioSlots.filter(s => s !== null);
+        if (chosen.length === 0) {
+            return alert("⚠️ Sélectionne au moins 1 musique (ou clique sur '🎲 Remplir au hasard') !");
+        }
+
+        document.getElementById('studio-preview-box').innerHTML = "";
+        const myName = document.getElementById('my-name').value.trim() || "JOUEUR 1";
+        localStorage.setItem('duoMyName', myName);
+
+        roomSongs = chosen.map(s => ({
+            title: s.title || "Sans titre",
+            as: s.as || "",
+            yt: s.yt || "",
+            thumb: s.thumb || "",
             type: s.type || "OP"
         }));
 
@@ -531,65 +667,143 @@
         try {
             await db.ref(`rooms/${roomCode}`).set({
                 status: "waiting",
+                createdAt: Date.now(),
                 songs: roomSongs,
                 players: {
                     p1: { name: myName, avatar: myAvatarData, progress: 0, done: false, scores: {} }
                 }
             });
-
-            // Supprime automatiquement le salon si l'hôte ferme la page avant de démarrer
             db.ref(`rooms/${roomCode}`).onDisconnect().remove();
         } catch (err) {
-            return alert("Erreur Firebase (vérifie Realtime Database) : " + err.message);
+            return alert("Erreur Firebase : " + err.message);
         }
 
         listenToRoom();
         showScreen('screen-lobby');
     }
 
-    // --- 2. REJOINDRE UN SALON (INVITÉ) ---
-    
+    async function quickJoinRoom() {
+        const msgEl = document.getElementById('join-status-msg');
+        msgEl.style.color = "#38bdf8";
+        msgEl.innerText = "🔍 Recherche d'un salon en attente...";
 
-    // --- 3. SYNCHRONISATION TEMPS RÉEL FIREBASE ---
+        const myName = document.getElementById('my-name').value.trim() || "JOUEUR 2";
+        localStorage.setItem('duoMyName', myName);
+
+        try {
+            const snap = await db.ref('rooms').get();
+            const rooms = snap.val() || {};
+            const now = Date.now();
+            const MAX_AGE = 15 * 60 * 1000;
+
+            const waitingKeys = Object.keys(rooms)
+                .filter(k => {
+                    const r = rooms[k];
+                    if (!r || r.status !== "waiting" || !r.players || !r.players.p1 || r.players.p2) return false;
+                    if (now - (r.createdAt || 0) > MAX_AGE) {
+                        db.ref(`rooms/${k}`).remove();
+                        return false;
+                    }
+                    return true;
+                })
+                .sort((a, b) => (rooms[b].createdAt || 0) - (rooms[a].createdAt || 0));
+
+            if (waitingKeys.length === 0) {
+                msgEl.style.color = "#f87171";
+                msgEl.innerText = "⚠️ Il n'y a pas de salon en attente pour le moment.";
+                return;
+            }
+
+            for (const key of waitingKeys) {
+                const tx = await db.ref(`rooms/${key}/players/p2`).transaction((current) => {
+                    if (current === null) {
+                        return { name: myName, avatar: myAvatarData, progress: 0, done: false, scores: {} };
+                    }
+                    return;
+                });
+
+                if (tx.committed) {
+                    roomCode = key;
+                    myRole = 'p2';
+                    db.ref(`rooms/${roomCode}/players/p2`).onDisconnect().remove();
+                    msgEl.innerText = "";
+                    listenToRoom();
+                    showScreen('screen-lobby');
+                    return;
+                }
+            }
+
+            msgEl.style.color = "#f87171";
+            msgEl.innerText = "⚠️ Il n'y a pas de salon en attente pour le moment.";
+        } catch (err) {
+            msgEl.style.color = "#f87171";
+            msgEl.innerText = "Erreur Firebase : " + err.message;
+        }
+    }
+
+    async function leaveLobby() {
+        if (roomCode) {
+            db.ref(`rooms/${roomCode}`).off();
+            if (myRole === 'p1') await db.ref(`rooms/${roomCode}`).remove();
+            else if (myRole === 'p2') await db.ref(`rooms/${roomCode}/players/p2`).remove();
+        }
+        roomCode = null;
+        myRole = null;
+        showScreen('screen-setup');
+    }
+
+    // =========================================================
+    // 4. SYNCHRONISATION TEMPS RÉEL
+    // =========================================================
     function listenToRoom() {
-
         db.ref(`rooms/${roomCode}`).on('value', (snapshot) => {
             const room = snapshot.val();
-            if (!room) return;
+            if (!room) {
+                if (document.getElementById('screen-lobby').classList.contains('active')) {
+                    alert("L'hôte a fermé le salon.");
+                    showScreen('screen-setup');
+                }
+                return;
+            }
 
             roomSongs = room.songs || [];
+            document.getElementById('lobby-song-count').innerText = `${roomSongs.length} vidéos sélectionnées`;
+
             const p1 = room.players?.p1;
             const p2 = room.players?.p2;
 
-            // Mise à jour du Lobby
             if (p1) {
                 document.getElementById('lobby-p1-name').innerText = p1.name;
-                document.getElementById('lobby-p1-img').src = p1.avatar;
+                document.getElementById('lobby-p1-img').src = p1.avatar || DEFAULT_AVATAR;
             }
             if (p2) {
                 document.getElementById('lobby-p2-name').innerText = p2.name;
                 document.getElementById('lobby-p2-name').style.color = "#fff";
-                document.getElementById('lobby-p2-img').src = p2.avatar;
+                document.getElementById('lobby-p2-img').src = p2.avatar || DEFAULT_AVATAR;
+            } else {
+                document.getElementById('lobby-p2-name').innerText = "En attente du joueur 2...";
+                document.getElementById('lobby-p2-name').style.color = "#64748b";
+                document.getElementById('lobby-p2-img').src = WAITING_AVATAR;
             }
 
             const startBtn = document.getElementById('host-start-btn');
             if (myRole === 'p1') {
-                if (p1 && p2) {
-                    startBtn.disabled = false;
-                    startBtn.innerText = "▶️ Démarrer la Notation !";
-                }
+                startBtn.style.display = 'inline-block';
+                startBtn.disabled = !(p1 && p2);
+                startBtn.innerText = (p1 && p2) ? "▶️ Démarrer la Notation !" : "En attente du Joueur 2... ⏳";
             } else {
                 startBtn.style.display = 'none';
             }
 
-            // Passage automatique à la phase de notation
             if (room.status === "rating" && document.getElementById('screen-lobby').classList.contains('active')) {
+                db.ref(`rooms/${roomCode}`).onDisconnect().cancel();
+                db.ref(`rooms/${roomCode}/players/p2`).onDisconnect().cancel();
                 rateIndex = 0;
+                myScores = {};
                 showScreen('screen-rating');
                 renderRatingSong();
             }
 
-            // Mise à jour secrète de la progression adverse (sans montrer les notes !)
             const other = myRole === 'p1' ? p2 : p1;
             if (other) {
                 document.getElementById('opponent-status').innerText =
@@ -598,7 +812,6 @@
                     `En attente que ${other.name} termine... (${other.progress || 0} / ${roomSongs.length})`;
             }
 
-            // RÉVÉLATION AUTOMATIQUE QUAND LES 2 ONT TERMINÉ !
             if (p1?.done && p2?.done && !montageStarted) {
                 montageStarted = true;
                 prepareAndLaunchMontage(roomSongs, p1, p2);
@@ -608,12 +821,13 @@
 
     function hostStartRating() {
         if (myRole !== 'p1') return;
-        // Annule la suppression automatique une fois la partie démarrée
         db.ref(`rooms/${roomCode}`).onDisconnect().cancel();
         db.ref(`rooms/${roomCode}/status`).set("rating");
     }
 
-    // --- 4. PHASE DE NOTATION SECRÈTE ---
+    // =========================================================
+    // 5. PHASE DE NOTATION SECRÈTE
+    // =========================================================
     function renderRatingSong() {
         const song = roomSongs[rateIndex];
         document.getElementById('rating-counter').innerText = `Vidéo ${rateIndex + 1} / ${roomSongs.length}`;
@@ -623,20 +837,19 @@
         if (song.as) {
             box.innerHTML = `<video src="${song.as}" controls autoplay playsinline></video>`;
         } else if (song.yt) {
-            box.innerHTML = `<iframe src="https://www.youtube.com/embed/${song.yt}?autoplay=1" allow="autoplay" allowfullscreen></iframe>`;
+            box.innerHTML = `<iframe src="https://www.youtube.com/embed/${song.yt.trim()}?autoplay=1" allow="autoplay" allowfullscreen></iframe>`;
+        } else {
+            box.innerHTML = `<div style="height:100%; display:flex; align-items:center; justify-content:center; color:#ef4444;">⚠️ Aucun lien</div>`;
         }
 
-        const saved = myScores[rateIndex] !== undefined ? myScores[rateIndex] : 5.0;
-        onScoreChange(saved);
-
+        onScoreChange(myScores[rateIndex] !== undefined ? myScores[rateIndex] : 5.0);
         document.getElementById('prev-rate-btn').style.display = rateIndex > 0 ? 'block' : 'none';
-        document.getElementById('next-rate-btn').innerText =
-            (rateIndex === roomSongs.length - 1) ? "Valider mon classement ✅" : "Valider & Suivant ➡️";
+        document.getElementById('next-rate-btn').innerText = (rateIndex === roomSongs.length - 1) ? "Valider mon classement ✅" : "Valider & Suivant ➡️";
     }
 
     function onScoreChange(val) {
         let num = Math.max(0, Math.min(10, parseFloat(val) || 0));
-        num = Math.round(num * 10) / 10; // Arrondi strict au 0.1 près
+        num = Math.round(num * 10) / 10;
         const formatted = num.toFixed(1);
         document.getElementById('score-display').innerText = formatted;
         document.getElementById('score-slider').value = formatted;
@@ -645,19 +858,14 @@
     }
 
     function adjustScore(delta) {
-        const curr = parseFloat(document.getElementById('score-slider').value) || 0;
-        onScoreChange(curr + delta);
+        onScoreChange((parseFloat(document.getElementById('score-slider').value) || 0) + delta);
     }
 
     function prevRate() {
-        if (rateIndex > 0) {
-            rateIndex--;
-            renderRatingSong();
-        }
+        if (rateIndex > 0) { rateIndex--; renderRatingSong(); }
     }
 
     async function nextRate() {
-        // Sauvegarde ma note secrète dans ma propre branche Firebase
         await db.ref(`rooms/${roomCode}/players/${myRole}/scores/${rateIndex}`).set(myScores[rateIndex]);
         await db.ref(`rooms/${roomCode}/players/${myRole}/progress`).set(rateIndex + 1);
 
@@ -671,35 +879,32 @@
         }
     }
 
-    // --- 5. CALCUL DES MOYENNES (2 CHIFFRES APRÈS LA VIRGULE) & MONTAGE ---
+    // =========================================================
+    // 6. MONTAGE FINAL (MOYENNE À 2 DÉCIMALES + SIDEBAR DUO)
+    // =========================================================
+    function getSafeRefrainTime(dur) {
+        if (!dur || isNaN(dur) || dur <= 0) return 71.0;
+        if (dur >= 79.0) return 71.0;
+        if (dur >= 66.0) return Math.max(58.0, dur - 8.5);
+        return 0.0;
+    }
+
     function prepareAndLaunchMontage(songs, p1, p2) {
         document.getElementById('m-p1-name').innerText = p1.name;
-        document.getElementById('m-p1-avatar').src = p1.avatar;
+        document.getElementById('m-p1-avatar').src = p1.avatar || DEFAULT_AVATAR;
         document.getElementById('m-p2-name').innerText = p2.name;
-        document.getElementById('m-p2-avatar').src = p2.avatar;
+        document.getElementById('m-p2-avatar').src = p2.avatar || DEFAULT_AVATAR;
 
-        // Associe les notes et calcule la moyenne exacte à 2 décimales
         rankedMontageList = songs.map((song, idx) => {
             const s1 = parseFloat(p1.scores?.[idx] ?? 0);
             const s2 = parseFloat(p2.scores?.[idx] ?? 0);
             const avg = (s1 + s2) / 2;
-            return {
-                ...song,
-                s1: s1.toFixed(1),
-                s2: s2.toFixed(1),
-                avgNum: avg,
-                avgStr: avg.toFixed(2) // STRICTEMENT 2 CHIFFRES APRÈS LA VIRGULE (ex: 7.55)
-            };
+            return { ...song, s1: s1.toFixed(1), s2: s2.toFixed(1), avgNum: avg, avgStr: avg.toFixed(2) };
         });
 
-        // Trie du plus petit au plus grand pour un décompte jusqu'au #1 !
         rankedMontageList.sort((a, b) => a.avgNum - b.avgNum);
-
-        // Attribue les rangs (ex: 10.) -> 1.))
         const total = rankedMontageList.length;
-        rankedMontageList.forEach((item, i) => {
-            item.rank = total - i;
-        });
+        rankedMontageList.forEach((item, i) => { item.rank = total - i; });
 
         montageIndex = 0;
         showScreen('screen-montage');
@@ -708,9 +913,13 @@
 
     function playMontageClip() {
         clearInterval(mTimerInterval);
+        mPaused = false;
+        document.getElementById('m-pause-btn').innerText = "⏸️ Pause";
+
         const vid = document.getElementById('m-vid');
         const ytDiv = document.getElementById('m-yt');
         const bar = document.getElementById('m-timer-bar');
+        vid.onended = null;
 
         if (montageIndex >= rankedMontageList.length) {
             vid.pause();
@@ -721,18 +930,16 @@
         }
 
         const item = rankedMontageList[montageIndex];
-
-        // Mise à jour du HUD (Fidèle à la capture d'écran)
         document.getElementById('m-title').innerText = `${item.rank}.) ${item.title}`;
         document.getElementById('m-average').innerText = `AVERAGE: ${item.avgStr}`;
         document.getElementById('m-p1-score').innerText = item.s1;
         document.getElementById('m-p2-score').innerText = item.s2;
         bar.style.width = '0%';
 
-        // Lecture 48s -> 58s (10s) puis 71s -> 76s (5s)
         let phase = 1;
         let elapsed = 0;
         let lastTick = Date.now();
+        let ytRestartLock = false;
 
         if (item.as) {
             ytDiv.style.display = 'none';
@@ -742,27 +949,28 @@
             vid.currentTime = 48.0;
             vid.play().catch(() => {});
 
+            vid.onended = () => { vid.currentTime = 0; vid.play().catch(() => {}); };
+
             mTimerInterval = setInterval(() => {
                 const now = Date.now();
                 const dt = (now - lastTick) / 1000;
                 lastTick = now;
 
-                if (vid.readyState >= 3 && !vid.paused) {
-                    elapsed += dt;
-                    bar.style.width = Math.min((elapsed / 15.0) * 100, 100) + '%';
+                if (mPaused || vid.paused || vid.readyState < 3) return;
 
-                    if (phase === 1 && elapsed >= 10.0) {
-                        phase = 2;
-                        const dur = vid.duration || 999;
-                        if (dur > 73) vid.currentTime = 71.0;
-                        else if (dur <= 65) vid.currentTime = 0;
-                    }
-                    if (elapsed >= 15.0) {
-                        clearInterval(mTimerInterval);
-                        vid.pause();
-                        montageIndex++;
-                        playMontageClip();
-                    }
+                elapsed += dt;
+                bar.style.width = Math.min((elapsed / 15.0) * 100, 100) + '%';
+
+                if (phase === 1 && elapsed >= 10.0) {
+                    phase = 2;
+                    const target = getSafeRefrainTime(vid.duration);
+                    if (Math.abs(target - vid.currentTime) > 1.0) vid.currentTime = target;
+                }
+                if (elapsed >= 15.0) {
+                    clearInterval(mTimerInterval);
+                    vid.pause();
+                    montageIndex++;
+                    playMontageClip();
                 }
             }, 50);
         } else if (item.yt && mYtReady && mYtPlayer) {
@@ -776,24 +984,47 @@
                 const dt = (now - lastTick) / 1000;
                 lastTick = now;
 
-                if (mYtPlayer.getPlayerState() === 1) {
-                    elapsed += dt;
-                    bar.style.width = Math.min((elapsed / 15.0) * 100, 100) + '%';
+                const st = mYtPlayer.getPlayerState();
+                if (st === 1) ytRestartLock = false;
+                if (st === 0 && !ytRestartLock) { ytRestartLock = true; mYtPlayer.seekTo(0, true); mYtPlayer.playVideo(); }
 
-                    if (phase === 1 && elapsed >= 10.0) {
-                        phase = 2;
-                        const dur = mYtPlayer.getDuration() || 999;
-                        if (dur > 73) mYtPlayer.seekTo(71, true);
-                    }
-                    if (elapsed >= 15.0) {
-                        clearInterval(mTimerInterval);
-                        mYtPlayer.pauseVideo();
-                        montageIndex++;
-                        playMontageClip();
-                    }
+                if (mPaused || st !== 1) return;
+
+                elapsed += dt;
+                bar.style.width = Math.min((elapsed / 15.0) * 100, 100) + '%';
+
+                if (phase === 1 && elapsed >= 10.0) {
+                    phase = 2;
+                    const target = getSafeRefrainTime(mYtPlayer.getDuration());
+                    if (target === 0.0 || target >= 66.0) mYtPlayer.seekTo(target, true);
+                }
+                if (elapsed >= 15.0) {
+                    clearInterval(mTimerInterval);
+                    mYtPlayer.pauseVideo();
+                    montageIndex++;
+                    playMontageClip();
                 }
             }, 50);
         }
+    }
+
+    function toggleMontagePause() {
+        const vid = document.getElementById('m-vid');
+        const btn = document.getElementById('m-pause-btn');
+        mPaused = !mPaused;
+        if (mPaused) {
+            vid.pause();
+            if (mYtReady && mYtPlayer) mYtPlayer.pauseVideo();
+            btn.innerText = "▶️ Reprendre";
+        } else {
+            if (vid.style.display === 'block') vid.play().catch(() => {});
+            else if (mYtReady && mYtPlayer) mYtPlayer.playVideo();
+            btn.innerText = "⏸️ Pause";
+        }
+    }
+
+    function prevMontageClip() {
+        if (montageIndex > 0) { montageIndex--; playMontageClip(); }
     }
 
     function skipMontageClip() {
