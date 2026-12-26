@@ -1197,6 +1197,8 @@
     let mYtReadyB = false;
 
     let mIsDeckA = true;
+    let mYtIndexA = -1;
+    let mYtIndexB = -1;
     let mCrossfadeActive = false;
     let mPausedDecks = { a: false, b: false, ytA: false, ytB: false };
 
@@ -1410,6 +1412,9 @@
                 };
                 standbyVid.load();
             } else if (nextItem.yt && standbyYt && typeof standbyYt.loadVideoById === 'function') {
+                if (mIsDeckA) mYtIndexB = montageIndex + 1;
+                else mYtIndexA = montageIndex + 1;
+
                 standbyYt.mute();
                 standbyYt.loadVideoById({ videoId: nextItem.yt.trim(), startSeconds: 48 });
                 clearInterval(mYtPreloadInterval);
@@ -1582,7 +1587,13 @@
         if (activeYt && typeof activeYt.loadVideoById === 'function') {
             activeYt.unMute();
             activeYt.setVolume(100);
-            if (activeYt.getPlayerState() !== YT.PlayerState.PLAYING) {
+
+            const activeYtIndex = mIsDeckA ? mYtIndexA : mYtIndexB;
+            const alreadyPlayingThisYt = (activeYtIndex === montageIndex) && (activeYt.getPlayerState() === YT.PlayerState.PLAYING);
+
+            if (!alreadyPlayingThisYt) {
+                if (mIsDeckA) mYtIndexA = montageIndex;
+                else mYtIndexB = montageIndex;
                 activeYt.loadVideoById({ videoId: item.yt.trim(), startSeconds: 48 });
             }
         }
@@ -1688,6 +1699,8 @@
 
     function resetAllMontageDecks() {
         clearAllMontageTimers();
+        mYtIndexA = -1;
+        mYtIndexB = -1;
         ['m-deck-a', 'm-deck-b'].forEach(id => {
             const v = document.getElementById(id);
             if (v) { v.onended = null; v.pause(); v.dataset.mIndex = ""; }
