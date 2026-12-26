@@ -282,6 +282,9 @@
         <div id="card-DUO" class="mode-card" onclick="selectMode('DUO')">
     Mode DUO
 </div>
+<div id="card-DRAFT" class="mode-card" onclick="selectMode('DRAFT')">
+            Mega Draft
+        </div>
     </div>
 </div>
 
@@ -420,6 +423,24 @@
 
             select.innerHTML = '';
             // On affiche TOUTES les saisons et TOUTES les années (sauf les duels male_vs_female)
+            presetSeasons.filter(s => !s.id.startsWith('male_vs_female')).forEach(season => {
+                select.add(new Option(season.name, season.id));
+            });
+            select.add(new Option("Uploader votre fichier JSON", "custom"));
+        }
+        else if (mode === 'DRAFT') {
+            singleGroup.style.display = 'block';
+            yearGroup.style.display = 'none';
+            categoryGroup.style.display = 'block';
+            sizeSelect.innerHTML = `
+                <option value="5">5 tours (5 vs 5)</option>
+                <option value="10" selected>10 tours (10 vs 10)</option>
+                <option value="15">15 tours (15 vs 15)</option>
+                <option value="20">20 tours (20 vs 20)</option>
+            `;
+
+            select.innerHTML = '';
+            // Sans "!isYearFile(s)" -> toutes les années + saisons sont autorisées !
             presetSeasons.filter(s => !s.id.startsWith('male_vs_female')).forEach(season => {
                 select.add(new Option(season.name, season.id));
             });
@@ -761,6 +782,18 @@
     window.location.href = 'mode_duo.html';
     return;
 }
+else if (currentMode === "DRAFT") {
+            let parsed = getSelectedEntries();
+            const cat = document.querySelector('input[name="category"]:checked')?.value || "MIX";
+            if (cat !== "MIX") parsed = parsed.filter(e => e.type === cat);
+            if (parsed.length === 0) return alert("Aucun morceau trouvé pour cette catégorie !");
+
+            localStorage.setItem('duoCandidates', JSON.stringify(parsed));
+            localStorage.setItem('draftRounds', size || 10);
+            window.location.href = 'mode_draft.html';
+            return;
+        }
+
         // ==========================================
         // MODE 3 : TOURNOI CLASSIQUE (STANDARD)
         // ==========================================

@@ -1,0 +1,1772 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mode MEGA DRAFT - Song vs Song</title>
+    <link rel="preconnect" href="https://naedist.animemusicquiz.com" crossorigin>
+    <link rel="icon" type="image/png" href="favicon.png">
+
+    <!-- SDK FIREBASE COMPAT -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+    <style>
+        :root { --bg: #090d16; --card: #1e293b; --accent: #6366f1; --text: #f8fafc; --green: #10b981; --red: #ef4444; --orange: #f59e0b; --cyan: #38bdf8; }
+        body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; box-sizing: border-box; }
+        button { background: var(--accent); color: white; border: none; padding: 11px 20px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.95rem; transition: 0.2s; }
+        button:hover { opacity: 0.92; transform: scale(1.02); }
+        button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+        input, select { padding: 11px 14px; border-radius: 8px; border: 2px solid #334155; background: #0f172a; color: white; font-size: 1rem; width: 100%; box-sizing: border-box; }
+        .screen { display: none; max-width: 1200px; margin: 0 auto; }
+        .screen.active { display: block; }
+        .box { background: var(--card); border: 2px solid #334155; border-radius: 16px; padding: 22px; margin-bottom: 20px; }
+        .top-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #334155; padding-bottom: 14px; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+
+        .duo-split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 768px) { .duo-split { grid-template-columns: 1fr; } }
+
+        .player-badge { display: flex; align-items: center; gap: 15px; background: #0f172a; padding: 15px; border-radius: 12px; border: 2px solid #334155; }
+        .player-badge img { width: 58px; height: 58px; border-radius: 8px; object-fit: cover; border: 2px solid #fff; flex-shrink: 0; }
+
+        /* IMPORT JSON */
+        .json-dropzone { background: #0f172a; border: 2px dashed var(--cyan); border-radius: 12px; padding: 14px; text-align: center; cursor: pointer; margin-bottom: 14px; transition: 0.2s; }
+        .json-dropzone:hover { background: rgba(56, 189, 248, 0.08); }
+
+        /* DRAFT PHASE */
+        .draft-preview-wrap { display: flex; gap: 18px; align-items: center; background: #0f172a; border: 2px solid #334155; border-radius: 14px; padding: 14px; margin-bottom: 20px; flex-wrap: wrap; }
+        .draft-preview-box { width: 340px; max-width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 10px; overflow: hidden; flex-shrink: 0; }
+        .draft-preview-box video, .draft-preview-box iframe { width: 100%; height: 100%; border: none; object-fit: cover; }
+
+        .draft-choices-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 22px; }
+        @media (max-width: 820px) { .draft-choices-grid { grid-template-columns: 1fr; } }
+
+        .draft-card { background: #0f172a; border: 2px solid #475569; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; transition: 0.2s; }
+        .draft-card:hover { border-color: var(--cyan); transform: translateY(-3px); }
+        .draft-card.picked { border-color: var(--green); box-shadow: 0 0 20px rgba(16, 185, 129, 0.35); }
+        .draft-card.dimmed { opacity: 0.4; pointer-events: none; }
+        .draft-thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #000; }
+        .draft-card-body { padding: 14px; display: flex; flex-direction: column; justify-content: space-between; flex: 1; gap: 12px; }
+        .draft-card-title { font-weight: 800; font-size: 1rem; line-height: 1.3; }
+        .draft-type-badge { display: inline-block; background: #334155; color: var(--cyan); font-size: 0.72rem; font-weight: 900; padding: 3px 8px; border-radius: 6px; margin-bottom: 6px; }
+        .draft-card-actions { display: flex; gap: 8px; }
+        .draft-card-actions button { flex: 1; padding: 10px 8px; font-size: 0.88rem; }
+
+        .team-strip { display: flex; gap: 10px; overflow-x: auto; padding: 8px 2px; }
+        .team-chip { flex: 0 0 135px; background: #0f172a; border: 2px solid #334155; border-radius: 10px; overflow: hidden; }
+        .team-chip img { width: 100%; height: 74px; object-fit: cover; display: block; background: #000; }
+        .team-chip-title { font-size: 0.72rem; font-weight: bold; padding: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        /* NOTATION */
+        .rate-video-box { width: 100%; max-width: 740px; aspect-ratio: 16/9; background: #000; border-radius: 12px; overflow: hidden; margin: 0 auto 18px auto; border: 2px solid #334155; }
+        .rate-video-box video, .rate-video-box iframe { width: 100%; height: 100%; border: none; object-fit: cover; }
+        .slider-box { max-width: 600px; margin: 0 auto; background: #0f172a; padding: 20px; border-radius: 14px; border: 2px solid var(--accent); text-align: center; }
+        input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; height: 10px; padding: 0; border: none; }
+        .score-big { font-size: 2.8rem; font-weight: 900; color: var(--cyan); margin: 10px 0; }
+
+        /* MONTAGE SONG VS SONG */
+        #montage-stage { display: flex; width: 95vw; max-width: 1250px; aspect-ratio: 16 / 9; background: #000; margin: 0 auto; border: 3px solid #334155; border-radius: 10px; overflow: hidden; box-shadow: 0 15px 40px rgba(0,0,0,0.85); position: relative; }
+        .montage-left { flex: 1; position: relative; background: #000; overflow: hidden; }
+        .montage-deck { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; border: none; display: none; }
+
+        .vs-top-banner { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; z-index: 25; pointer-events: none; gap: 10px; }
+        .vs-pill { background: rgba(0, 0, 0, 0.86); border: 2px solid #fff; padding: 7px 14px; border-radius: 8px; font-weight: 900; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.5px; }
+        .vs-winner-pill { background: rgba(16, 185, 129, 0.95); color: #000; border: 2px solid #fff; padding: 7px 14px; border-radius: 8px; font-weight: 900; font-size: 0.95rem; display: none; }
+
+        .montage-bottom-bar { position: absolute; bottom: 0; left: 0; width: 100%; background: rgba(0, 0, 0, 0.92); border-top: 3px solid #fff; padding: 10px 18px; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; z-index: 20; }
+        .montage-title { font-size: 1.3rem; font-weight: 900; color: #fff; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 15px; }
+        .montage-average { font-size: 1.35rem; font-weight: 900; color: #fff; border-left: 4px solid #fff; padding-left: 14px; white-space: nowrap; flex-shrink: 0; }
+        .montage-timer-line { position: absolute; bottom: 0; left: 0; height: 4px; width: 0%; background: var(--cyan); z-index: 25; }
+
+        .montage-sidebar { width: 195px; background: #000; border-left: 3px solid #fff; display: flex; flex-direction: column; justify-content: space-between; padding: 12px 10px; box-sizing: border-box; flex-shrink: 0; z-index: 20; }
+        .duo-player-panel { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px; border: 2px solid transparent; border-radius: 8px; transition: 0.25s; }
+        .duo-player-panel.active-turn { border-color: var(--cyan); background: rgba(56, 189, 248, 0.12); }
+        .duo-name-box { width: 100%; background: #000; border: 2px solid #fff; color: #fff; font-weight: 900; font-size: 0.95rem; padding: 3px 0; text-align: center; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .duo-avatar-box { width: 100%; height: 95px; border: 2px solid #fff; background: #111; overflow: hidden; }
+        .duo-avatar-box img { width: 100%; height: 100%; object-fit: cover; }
+        .duo-score-box { width: 82%; background: #000; border: 2px solid #fff; color: #fff; font-weight: 900; font-size: 1.3rem; padding: 3px 0; text-align: center; }
+        .duo-total-box { font-size: 0.78rem; font-weight: 800; color: #cbd5e1; text-align: center; }
+        .vs-divider { text-align: center; font-weight: 900; font-size: 1.1rem; color: var(--orange); letter-spacing: 2px; }
+
+        .final-podium-overlay { position: absolute; inset: 0; background: rgba(9, 13, 22, 0.88); display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 35; }
+        .final-podium-overlay.active { display: flex; }
+    </style>
+</head>
+<body>
+
+<!-- ========================================================= -->
+<!-- ÉCRAN 1 : PROFIL + JSON + CRÉER / REJOINDRE               -->
+<!-- ========================================================= -->
+<div id="screen-setup" class="screen active">
+    <div class="top-header">
+        <h1 style="margin:0; color:#38bdf8;">⚔️ Mode MEGA DRAFT - Song vs Song</h1>
+        <button onclick="window.location.href='index.html'" style="background:#475569;">🏠 Menu</button>
+    </div>
+
+    <div class="box">
+        <h3 style="margin-top:0; color:#38bdf8;">1. Ton Profil</h3>
+        <div class="duo-split" style="align-items:center;">
+            <div>
+                <label style="display:block; margin-bottom:6px; font-weight:bold;">Ton Pseudo :</label>
+                <input type="text" id="my-name" placeholder="Ex: NINJA" maxlength="14" value="JOUEUR">
+            </div>
+            <div>
+                <label style="display:block; margin-bottom:6px; font-weight:bold;">Ton Avatar (Glisse une image ou clique) :</label>
+                <div id="avatar-dropzone" onclick="document.getElementById('avatar-file-input').click()" style="display:flex; align-items:center; gap:12px; background:#0f172a; border:2px dashed #38bdf8; border-radius:10px; padding:10px 14px; cursor:pointer; transition:0.2s;">
+                    <img id="my-avatar-preview" src="" style="width:52px; height:52px; border-radius:8px; object-fit:cover; border:2px solid #fff; flex-shrink:0;">
+                    <div id="avatar-drop-text" style="text-align:left; font-size:0.85rem; color:#94a3b8;">
+                        Glisse ton image ici<br><span style="font-size:0.75rem; color:#64748b;">(ou clique pour choisir un fichier)</span>
+                    </div>
+                </div>
+                <input type="file" id="avatar-file-input" accept="image/*" style="display:none;" onchange="handleAvatarFile(this.files[0])">
+            </div>
+        </div>
+    </div>
+
+    <div class="duo-split">
+        <!-- CRÉER UN SALON DRAFT -->
+        <div class="box" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+                <h2 style="margin-top:0; color:#10b981;">➕ Créer un Mega Draft</h2>
+                <p style="color:#94a3b8; margin-top:0;">À chaque tour, chaque joueur reçoit <b>3 propositions différentes</b> et en choisit <b>1</b> pour son équipe.</p>
+
+                <div id="json-dropzone" class="json-dropzone" onclick="document.getElementById('json-file-input').click()">
+                    <div id="json-status-text" style="font-weight:bold; color:#38bdf8;">📦 Chargement du JSON...</div>
+                    <div style="font-size:0.78rem; color:#94a3b8; margin-top:4px;">Clique ou glisse un fichier <b>.json</b> ici pour changer la liste</div>
+                </div>
+                <input type="file" id="json-file-input" accept=".json,application/json" style="display:none;" onchange="handleJsonFile(this.files[0])">
+
+                <label style="display:block; margin-bottom:6px; font-weight:bold;">Nombre de tours (musiques par équipe) :</label>
+                <select id="draft-rounds" style="margin-bottom:16px;">
+                    <option value="5">5 tours (5 vs 5 — Rapide)</option>
+                    <option value="10" selected>10 tours (10 vs 10)</option>
+                    <option value="15">15 tours (15 vs 15)</option>
+                    <option value="20">20 tours (20 vs 20 — Mega Draft)</option>
+                </select>
+            </div>
+            <button onclick="createDraftRoom()" style="width:100%; background:var(--green); padding:14px; font-size:1.1rem;">🚀 Ouvrir le Salon Draft</button>
+        </div>
+
+        <!-- REJOINDRE -->
+        <div class="box" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+                <h2 style="margin-top:0; color:#38bdf8;">🔗 Rejoindre un Draft</h2>
+                <p style="color:#94a3b8;">Rejoins le salon Mega Draft en attente pour affronter l'Hôte !</p>
+                <div id="join-status-msg" style="color:#f87171; font-weight:bold; min-height:24px; margin:15px 0;"></div>
+            </div>
+            <button onclick="quickJoinDraftRoom()" style="width:100%; padding:14px; font-size:1.1rem;">👋 Rejoindre</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- ÉCRAN 2 : SALLE D'ATTENTE                                 -->
+<!-- ========================================================= -->
+<div id="screen-lobby" class="screen">
+    <div class="box" style="text-align:center;">
+        <h2 style="margin-top:0; color:#38bdf8;">⏳ Salle d'attente Mega Draft</h2>
+        <p style="color:#10b981; font-weight:bold; margin-bottom:5px;">🟢 Salon ouvert !</p>
+        <p id="lobby-info" style="color:#94a3b8; margin-top:0;">10 tours (10 vs 10)</p>
+
+        <div class="duo-split" style="text-align:left;">
+            <div class="player-badge">
+                <img id="lobby-p1-img" src="">
+                <div>
+                    <div style="font-size:0.8rem; color:#38bdf8;">HÔTE (Joueur 1)</div>
+                    <div id="lobby-p1-name" style="font-size:1.2rem; font-weight:bold;">En attente...</div>
+                </div>
+            </div>
+            <div class="player-badge">
+                <img id="lobby-p2-img" src="">
+                <div>
+                    <div style="font-size:0.8rem; color:#f472b6;">INVITÉ (Joueur 2)</div>
+                    <div id="lobby-p2-name" style="font-size:1.2rem; font-weight:bold; color:#64748b;">En attente du joueur 2...</div>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:25px; display:flex; flex-direction:column; align-items:center; gap:12px;">
+            <button id="host-start-btn" onclick="hostStartDraft()" disabled style="width:100%; max-width:400px; background:var(--green); font-size:1.2rem;">
+                En attente du Joueur 2... ⏳
+            </button>
+            <button onclick="leaveDraftLobby()" style="background:#ef4444; padding:10px 20px; font-size:0.9rem;">
+                ❌ Annuler / Quitter le salon
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- ÉCRAN 3 : PHASE DE DRAFT (3 PROPOSITIONS -> 1 CHOIX)      -->
+<!-- ========================================================= -->
+<div id="screen-draft" class="screen">
+    <div class="top-header">
+        <div>
+            <h2 style="margin:0; color:#38bdf8;" id="draft-round-title">⚔️ MEGA DRAFT — Tour 1 / 10</h2>
+            <p style="margin:4px 0 0 0; color:#94a3b8;">Écoute tes 3 propositions uniques et choisis-en <b>1 seule</b> pour ton équipe !</p>
+        </div>
+        <div id="draft-opponent-status" style="background:#1e293b; padding:9px 16px; border-radius:20px; border:1px solid #475569; font-weight:bold; color:#94a3b8;">
+            ⏳ Adversaire en train de choisir...
+        </div>
+    </div>
+
+    <!-- Prévisualisation audio/vidéo des 3 cartes -->
+    <div class="draft-preview-wrap">
+        <div class="draft-preview-box" id="draft-preview-box">
+            <div style="height:100%; display:flex; align-items:center; justify-content:center; color:#64748b; padding:12px; text-align:center;">
+                Clique sur "🎧 Écouter" sur une proposition pour la prévisualiser
+            </div>
+        </div>
+        <div style="flex:1; min-width:220px;">
+            <div style="font-size:0.8rem; color:#38bdf8; font-weight:bold; text-transform:uppercase;">Prévisualisation</div>
+            <h3 id="draft-preview-title" style="margin:6px 0 8px 0;">Aucune musique sélectionnée</h3>
+            <p id="draft-lock-msg" style="margin:0; color:#94a3b8;">L'adversaire a ses propres 3 propositions (différentes des tiennes).</p>
+        </div>
+    </div>
+
+    <!-- Les 3 propositions du round -->
+    <div class="draft-choices-grid" id="draft-choices-grid"></div>
+
+    <!-- Équipe déjà draftée -->
+    <div class="box" style="padding:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="font-weight:bold; color:#10b981;">🛡️ TON ÉQUIPE ACTUELLE</span>
+            <span id="draft-team-count" style="color:#94a3b8; font-weight:bold;">0 / 10</span>
+        </div>
+        <div class="team-strip" id="draft-my-team-strip"></div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- ÉCRAN 4 : NOTATION DES CHOIX DE L'ADVERSAIRE              -->
+<!-- ========================================================= -->
+<div id="screen-rating" class="screen">
+    <div class="top-header">
+        <div>
+            <h2 style="margin:0; color:#38bdf8;" id="rating-counter">Choix adverse 1 / 10</h2>
+            <p style="margin:4px 0 0 0; color:#94a3b8;" id="rating-subtitle">Tu notes l'équipe de l'adversaire !</p>
+        </div>
+        <div id="opponent-rate-status" style="background:#1e293b; padding:8px 15px; border-radius:20px; border:1px solid #475569; font-size:0.9rem; color:#94a3b8;">
+            🔒 Notes secrètes | Adversaire : 0 / 10
+        </div>
+    </div>
+
+    <div class="rate-video-box" id="rate-player-box"></div>
+    <h2 id="rate-title" style="text-align:center; margin:0 0 20px 0;">Titre Anime</h2>
+
+    <div class="slider-box">
+        <div style="font-weight:bold; color:#94a3b8;">TA NOTE POUR CE CHOIX ADVERSE (sur 10) :</div>
+        <div class="score-big" id="score-display">5.0</div>
+        <input type="range" id="score-slider" min="0" max="10" step="0.1" value="5.0" oninput="onScoreChange(this.value)">
+
+        <div style="display:flex; justify-content:center; gap:10px; margin-top:15px; align-items:center;">
+            <button onclick="adjustScore(-0.1)" style="background:#334155; padding:8px 15px;">- 0.1</button>
+            <input type="number" id="score-input" min="0" max="10" step="0.1" value="5.0" onchange="onScoreChange(this.value)" style="width:90px; text-align:center; font-weight:bold;">
+            <button onclick="adjustScore(0.1)" style="background:#334155; padding:8px 15px;">+ 0.1</button>
+        </div>
+
+        <div style="display:flex; gap:15px; margin-top:25px;">
+            <button id="prev-rate-btn" onclick="prevRate()" style="background:#475569; flex:1;">⬅️ Précédent</button>
+            <button id="next-rate-btn" onclick="nextRate()" style="background:var(--green); flex:2;">Valider & Suivant ➡️</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- ÉCRAN 5 : ATTENTE & PRÉCHARGEMENT MONTAGE                 -->
+<!-- ========================================================= -->
+<div id="screen-waiting-reveal" class="screen">
+    <div class="box" style="text-align:center; padding:50px 20px;">
+        <h1 style="color:#38bdf8;">🔒 Tes notes sont enregistrées !</h1>
+        <p style="font-size:1.2rem; color:#e2e8f0;" id="waiting-msg">En attente de l'adversaire...</p>
+        <p style="color:#94a3b8;">La vidéo Song vs Song démarrera automatiquement dès que vous aurez tous les deux fini et chargé les extraits !</p>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- ÉCRAN 6 : MONTAGE FINAL SONG VS SONG                      -->
+<!-- ========================================================= -->
+<div id="screen-montage" class="screen" style="max-width:1300px;">
+    <div class="top-header">
+        <h2 style="margin:0; color:#10b981;">⚔️ RÉVÉLATION — SONG VS SONG</h2>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button onclick="prevMontageClip()" style="background:#475569;">⏮️</button>
+            <button id="m-pause-btn" onclick="toggleMontagePause()" style="background:#3b82f6;">⏸️ Pause</button>
+            <button onclick="skipMontageClip()" style="background:#6366f1;">⏭️</button>
+            <button onclick="toggleMontageFullScreen()" style="background:#334155;">🖥️</button>
+            <button onclick="window.location.href='index.html'" style="background:#475569;">🏠</button>
+        </div>
+    </div>
+
+    <div id="montage-stage">
+        <div class="montage-left">
+            <!-- Double platine AnisongDB -->
+            <video id="m-deck-a" class="montage-deck" playsinline></video>
+            <video id="m-deck-b" class="montage-deck" playsinline></video>
+            <!-- Double platine YouTube -->
+            <div id="m-yt-a" class="montage-deck"></div>
+            <div id="m-yt-b" class="montage-deck"></div>
+
+            <!-- Bandeau VS en haut -->
+            <div class="vs-top-banner">
+                <div class="vs-pill" id="m-duel-badge">⚔️ DUEL 1 / 10 — CHOIX JOUEUR 1</div>
+                <div class="vs-winner-pill" id="m-duel-winner">🏆 JOUEUR 1 REMPORTE LE DUEL !</div>
+            </div>
+
+            <!-- Bandeau titre + note en bas -->
+            <div class="montage-bottom-bar">
+                <div class="montage-title" id="m-title">CHARGEMENT...</div>
+                <div class="montage-average" id="m-side-score">NOTE : 0.0</div>
+            </div>
+            <div class="montage-timer-line" id="m-timer-bar"></div>
+
+            <!-- Écran final vainqueur -->
+            <div id="final-podium-overlay" class="final-podium-overlay">
+                <div style="font-size:1.1rem; color:#38bdf8; font-weight:900; letter-spacing:2px; margin-bottom:10px;">FIN DU SONG VS SONG</div>
+                <h1 id="final-winner-title" style="font-size:2.4rem; margin:0 0 14px 0; color:#10b981;">🏆 VAINQUEUR</h1>
+                <div id="final-winner-stats" style="font-size:1.25rem; color:#f8fafc; margin-bottom:24px; line-height:1.6;"></div>
+                <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
+                    <button onclick="restartMontage()" style="background:#3b82f6;">🔄 Revoir le Song vs Song</button>
+                    <button onclick="window.location.href='index.html'" style="background:#475569;">🏠 Menu</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="montage-sidebar">
+            <div class="duo-player-panel" id="m-panel-p1">
+                <div class="duo-name-box" id="m-p1-name">JOUEUR 1</div>
+                <div class="duo-avatar-box"><img id="m-p1-avatar" src=""></div>
+                <div class="duo-score-box" id="m-p1-score">-</div>
+                <div class="duo-total-box" id="m-p1-total">🏆 0 | 0.0 pts</div>
+            </div>
+
+            <div class="vs-divider">⚔️ VS ⚔️</div>
+
+            <div class="duo-player-panel" id="m-panel-p2">
+                <div class="duo-name-box" id="m-p2-name">JOUEUR 2</div>
+                <div class="duo-avatar-box"><img id="m-p2-avatar" src=""></div>
+                <div class="duo-score-box" id="m-p2-score">-</div>
+                <div class="duo-total-box" id="m-p2-total">🏆 0 | 0.0 pts</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- API YOUTUBE -->
+<script src="https://www.youtube.com/iframe_api"></script>
+
+<script>
+    // =========================================================================
+    // CONFIGURATION FIREBASE
+    // =========================================================================
+    const firebaseConfig = {
+        apiKey: "AIzaSyDQKKGti_4p43kKsv7vAqKp5gymY9WWBZ4",
+        authDomain: "duo-tournoi.firebaseapp.com",
+        databaseURL: "https://duo-tournoi-default-rtdb.firebaseio.com",
+        projectId: "duo-tournoi",
+        storageBucket: "duo-tournoi.firebasestorage.app",
+        messagingSenderId: "604755710558",
+        appId: "1:604755710558:web:b7312d6c684e82d661dacf",
+        measurementId: "G-LR8PF1VXLX"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%231e293b' width='100' height='100'/%3E%3Ctext x='50' y='65' font-size='48' text-anchor='middle' fill='%2394a3b8'%3E%F0%9F%91%A4%3C/text%3E%3C/svg%3E";
+    const WAITING_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%231e293b' width='100' height='100'/%3E%3Ctext x='50' y='65' font-size='48' text-anchor='middle' fill='%2364748b'%3E%3F%3C/text%3E%3C/svg%3E";
+
+    // Profil & Pool JSON
+    let myAvatarData = localStorage.getItem('duoMyAvatar') || DEFAULT_AVATAR;
+    let loadedPoolSongs = [];
+
+    // État Salon / Synchronisation
+    let roomCode = null;
+    let myRole = null; // 'p1' | 'p2'
+    let currentRoomData = null;
+
+    // État Draft
+    let lastRenderedDraftRound = -1;
+    let isSubmittingPick = false;
+    let dealingRoundLock = {};
+    let draftCompletedLock = false;
+
+    // État Notation
+    let songsToRate = [];
+    let rateIndex = 0;
+    let myScores = {};
+    let isSubmittingRate = false;
+    let myFinished = false;
+
+    // État Préchargement & Montage
+    let isPreparingMontage = false;
+    let sentPreparing = false;
+    let sentMontage = false;
+    let montageStarted = false;
+    const blobCache = new Map();
+
+    // État Lecteurs Montage (Double Platine)
+    let montageSteps = [];
+    let montageStepIndex = 0;
+    let mTimerInterval = null;
+    let mP2Interval = null;
+    let mCrossfadeInterval = null;
+    let mYtPreloadInterval = null;
+    let mYtConfirmInterval = null;
+    let mPaused = false;
+    let mPausedDecks = { a: false, b: false, ytA: false, ytB: false };
+    let mIsDeckA = true;
+    let mCrossfadeActive = false;
+
+    let ytApiLoaded = false;
+    let pendingYtMontageInit = false;
+    let mYtPlayerA = null;
+    let mYtPlayerB = null;
+    let mYtReadyA = false;
+    let mYtReadyB = false;
+    let mYtIndexA = -1;
+    let mYtIndexB = -1;
+
+    function showScreen(id) {
+        if (id !== 'screen-draft') document.getElementById('draft-preview-box').innerHTML = "";
+        if (id !== 'screen-rating') document.getElementById('rate-player-box').innerHTML = "";
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    function getThumb(item) {
+        if (!item) return "";
+        if (item.thumb && typeof item.thumb === 'string' && item.thumb.trim()) return item.thumb.trim();
+        if (item.yt && typeof item.yt === 'string' && item.yt.trim()) return `https://img.youtube.com/vi/${item.yt.trim()}/mqdefault.jpg`;
+        return "";
+    }
+
+    function normalizeSongsArray(raw) {
+        const arr = Array.isArray(raw) ? raw : (raw.entries || raw.items || raw.data || []);
+        return arr
+            .filter(s => s && (s.as || s.url || s.link || s.yt || s.youtube))
+            .map((s, idx) => ({
+                id: idx,
+                title: s.title || `Anime ${idx + 1}`,
+                as: (s.as || s.url || s.link || "").trim(),
+                yt: (s.yt || s.youtube || "").trim(),
+                thumb: (s.thumb || "").trim(),
+                type: (s.type || "OP").trim()
+            }));
+    }
+
+    // =========================================================================
+    // 1. INITIALISATION PROFIL + CHARGEMENT JSON
+    // =========================================================================
+    (async function initSetupUI() {
+        const savedName = localStorage.getItem('duoMyName');
+        if (savedName) document.getElementById('my-name').value = savedName;
+        document.getElementById('my-avatar-preview').src = myAvatarData;
+        document.getElementById('lobby-p2-img').src = WAITING_AVATAR;
+
+        // Drag & drop avatar
+        const avDz = document.getElementById('avatar-dropzone');
+        avDz.addEventListener('dragover', (e) => { e.preventDefault(); avDz.style.borderColor = '#10b981'; });
+        avDz.addEventListener('dragleave', () => { avDz.style.borderColor = '#38bdf8'; });
+        avDz.addEventListener('drop', (e) => {
+            e.preventDefault();
+            avDz.style.borderColor = '#38bdf8';
+            if (e.dataTransfer.files?.[0]) handleAvatarFile(e.dataTransfer.files[0]);
+        });
+
+        // Drag & drop JSON
+        const jsonDz = document.getElementById('json-dropzone');
+        jsonDz.addEventListener('dragover', (e) => { e.preventDefault(); jsonDz.style.borderColor = '#10b981'; });
+        jsonDz.addEventListener('dragleave', () => { jsonDz.style.borderColor = '#38bdf8'; });
+        jsonDz.addEventListener('drop', (e) => {
+            e.preventDefault();
+            jsonDz.style.borderColor = '#38bdf8';
+            if (e.dataTransfer.files?.[0]) handleJsonFile(e.dataTransfer.files[0]);
+        });
+
+        // Chargement auto du JSON depuis localStorage / saison courante
+        const statusEl = document.getElementById('json-status-text');
+        const localPool = JSON.parse(localStorage.getItem('duoCandidates') || "[]");
+        if (localPool.length > 0) {
+            loadedPoolSongs = normalizeSongsArray(localPool);
+            statusEl.innerText = `✅ ${loadedPoolSongs.length} musiques prêtes (Saison chargée)`;
+            statusEl.style.color = '#10b981';
+            return;
+        }
+
+        const path = localStorage.getItem('currentSeasonPath') || "data/summer-2026-mix.json";
+        try {
+            const resp = await fetch(path);
+            if (!resp.ok) throw new Error();
+            const json = await resp.json();
+            loadedPoolSongs = normalizeSongsArray(json);
+            statusEl.innerText = `✅ ${loadedPoolSongs.length} musiques prêtes (${path})`;
+            statusEl.style.color = '#10b981';
+        } catch {
+            statusEl.innerText = `⚠️ Aucun JSON chargé — Importe un fichier .json ci-dessous`;
+            statusEl.style.color = '#f59e0b';
+        }
+    })();
+
+    function handleAvatarFile(file) {
+        if (!file || !file.type.startsWith('image/')) return alert("Glisse une image valide !");
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = 200; canvas.height = 200;
+                const ctx = canvas.getContext('2d');
+                const minSide = Math.min(img.width, img.height);
+                ctx.drawImage(img, (img.width - minSide) / 2, (img.height - minSide) / 2, minSide, minSide, 0, 0, 200, 200);
+                myAvatarData = canvas.toDataURL('image/jpeg', 0.78);
+                localStorage.setItem('duoMyAvatar', myAvatarData);
+                document.getElementById('my-avatar-preview').src = myAvatarData;
+                document.getElementById('avatar-drop-text').innerHTML = `<span style="color:#10b981; font-weight:bold;">✅ Image chargée !</span>`;
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function handleJsonFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            try {
+                const parsed = JSON.parse(ev.target.result);
+                const normalized = normalizeSongsArray(parsed);
+                if (normalized.length === 0) return alert("Ce JSON ne contient aucune musique valide !");
+                loadedPoolSongs = normalized;
+                const statusEl = document.getElementById('json-status-text');
+                statusEl.innerText = `✅ ${loadedPoolSongs.length} musiques chargées (${file.name})`;
+                statusEl.style.color = '#10b981';
+            } catch (e) {
+                alert("Fichier JSON invalide : " + e.message);
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    // =========================================================================
+    // 2. LOGIQUE DU TIRAGE DES 3 PROPOSITIONS PAR JOUEUR
+    // =========================================================================
+    function shuffleArray(arr) {
+        const copy = [...arr];
+        for (let i = copy.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+    }
+
+    // Tire 6 musiques distinctes pour le round (3 pour P1, 3 différentes pour P2)
+    // - Ne repropose JAMAIS une musique déjà choisie dans l'équipe de P1 ou P2
+    // - Priorise les musiques jamais encore apparues dans les rounds précédents
+    function dealRoundOptions(pool, shownIdsSet, pickedIdsSet) {
+        const fresh = shuffleArray(pool.filter(s => !pickedIdsSet.has(s.id) && !shownIdsSet.has(s.id)));
+        const fallback = shuffleArray(pool.filter(s => !pickedIdsSet.has(s.id) && shownIdsSet.has(s.id)));
+
+        const combined = [...fresh];
+        for (const item of fallback) {
+            if (combined.length >= 6) break;
+            if (!combined.some(x => x.id === item.id)) combined.push(item);
+        }
+
+        const six = combined.slice(0, 6);
+        return {
+            p1Options: six.slice(0, 3),
+            p2Options: six.slice(3, 6)
+        };
+    }
+
+    // =========================================================================
+    // 3. CRÉER OU REJOINDRE UN SALON DRAFT
+    // =========================================================================
+    function resetLocalSessionFlags() {
+        lastRenderedDraftRound = -1;
+        isSubmittingPick = false;
+        dealingRoundLock = {};
+        draftCompletedLock = false;
+        songsToRate = [];
+        rateIndex = 0;
+        myScores = {};
+        isSubmittingRate = false;
+        myFinished = false;
+        isPreparingMontage = false;
+        sentPreparing = false;
+        sentMontage = false;
+        montageStarted = false;
+    }
+
+    async function createDraftRoom() {
+        const rounds = parseInt(document.getElementById('draft-rounds').value, 10) || 10;
+        if (loadedPoolSongs.length === 0) {
+            return alert("⚠️ Charge d'abord un fichier JSON contenant tes musiques !");
+        }
+        // Il faut au minimum 6 musiques pour le 1er tour et au moins 2*rounds musiques pour que chaque équipe ait N musiques uniques
+        const minNeeded = Math.max(6, rounds * 2);
+        if (loadedPoolSongs.length < minNeeded) {
+            return alert(`⚠️ Ton JSON contient ${loadedPoolSongs.length} musiques, il en faut au minimum ${minNeeded} pour faire un Mega Draft en ${rounds} tours !`);
+        }
+
+        resetLocalSessionFlags();
+        const myName = document.getElementById('my-name').value.trim() || "JOUEUR 1";
+        localStorage.setItem('duoMyName', myName);
+
+        const firstRound = dealRoundOptions(loadedPoolSongs, new Set(), new Set());
+        const shownIds = [...firstRound.p1Options, ...firstRound.p2Options].map(s => s.id);
+
+        roomCode = "draft_" + Date.now();
+        myRole = 'p1';
+
+        try {
+            await db.ref(`draft_rooms/${roomCode}`).set({
+                status: "waiting",
+                createdAt: Date.now(),
+                totalRounds: rounds,
+                currentRound: 0,
+                pool: loadedPoolSongs,
+                shownIds: shownIds,
+                rounds: {
+                    0: firstRound
+                },
+                players: {
+                    p1: { name: myName, avatar: myAvatarData, pickRound: 0, picks: {}, progress: 0, done: false, scores: {} }
+                }
+            });
+            db.ref(`draft_rooms/${roomCode}`).onDisconnect().remove();
+        } catch (err) {
+            return alert("Erreur Firebase : " + err.message);
+        }
+
+        listenToDraftRoom();
+        showScreen('screen-lobby');
+    }
+
+    async function quickJoinDraftRoom() {
+        resetLocalSessionFlags();
+        const msgEl = document.getElementById('join-status-msg');
+        msgEl.style.color = "#38bdf8";
+        msgEl.innerText = "🔍 Recherche d'un salon Mega Draft en attente...";
+
+        const myName = document.getElementById('my-name').value.trim() || "JOUEUR 2";
+        localStorage.setItem('duoMyName', myName);
+
+        try {
+            const snap = await db.ref('draft_rooms').get();
+            const rooms = snap.val() || {};
+            const now = Date.now();
+            const MAX_AGE = 15 * 60 * 1000;
+
+            const waitingKeys = Object.keys(rooms)
+                .filter(k => {
+                    const r = rooms[k];
+                    if (!r || r.status !== "waiting" || !r.players || !r.players.p1 || r.players.p2) return false;
+                    if (now - (r.createdAt || 0) > MAX_AGE) {
+                        db.ref(`draft_rooms/${k}`).remove();
+                        return false;
+                    }
+                    return true;
+                })
+                .sort((a, b) => (rooms[b].createdAt || 0) - (rooms[a].createdAt || 0));
+
+            if (waitingKeys.length === 0) {
+                msgEl.style.color = "#f87171";
+                msgEl.innerText = "⚠️ Il n'y a pas de salon Mega Draft en attente pour le moment.";
+                return;
+            }
+
+            for (const key of waitingKeys) {
+                const tx = await db.ref(`draft_rooms/${key}/players/p2`).transaction((current) => {
+                    if (current === null) {
+                        return { name: myName, avatar: myAvatarData, pickRound: 0, picks: {}, progress: 0, done: false, scores: {} };
+                    }
+                    return;
+                });
+
+                if (tx.committed) {
+                    roomCode = key;
+                    myRole = 'p2';
+                    db.ref(`draft_rooms/${roomCode}/players/p2`).onDisconnect().remove();
+                    msgEl.innerText = "";
+                    listenToDraftRoom();
+                    showScreen('screen-lobby');
+                    return;
+                }
+            }
+
+            msgEl.style.color = "#f87171";
+            msgEl.innerText = "⚠️ Aucun salon disponible.";
+        } catch (err) {
+            msgEl.style.color = "#f87171";
+            msgEl.innerText = "Erreur Firebase : " + err.message;
+        }
+    }
+
+    async function leaveDraftLobby() {
+        if (roomCode) {
+            db.ref(`draft_rooms/${roomCode}`).off();
+            if (myRole === 'p1') await db.ref(`draft_rooms/${roomCode}`).remove();
+            else if (myRole === 'p2') await db.ref(`draft_rooms/${roomCode}/players/p2`).remove();
+        }
+        roomCode = null;
+        myRole = null;
+        showScreen('screen-setup');
+    }
+
+    function hostStartDraft() {
+        if (myRole !== 'p1' || !roomCode) return;
+        db.ref(`draft_rooms/${roomCode}`).onDisconnect().cancel();
+        db.ref(`draft_rooms/${roomCode}/status`).set("drafting");
+    }
+
+    // =========================================================================
+    // 4. SYNCHRONISATION TEMPS RÉEL FIREBASE
+    // =========================================================================
+    function listenToDraftRoom() {
+        db.ref(`draft_rooms/${roomCode}`).on('value', async (snapshot) => {
+            const room = snapshot.val();
+            if (!room) {
+                if (document.getElementById('screen-lobby').classList.contains('active')) {
+                    alert("L'hôte a fermé le salon.");
+                    showScreen('screen-setup');
+                }
+                return;
+            }
+
+            currentRoomData = room;
+            if (montageStarted) {
+                showScreen('screen-montage');
+                return;
+            }
+
+            const totalRounds = room.totalRounds || 10;
+            const p1 = room.players?.p1;
+            const p2 = room.players?.p2;
+            const other = myRole === 'p1' ? p2 : p1;
+
+            // --- LOBBY ---
+            document.getElementById('lobby-info').innerText = `${totalRounds} tours (${totalRounds} vs ${totalRounds}) — ${room.pool?.length || 0} musiques dans le JSON`;
+            if (p1) {
+                document.getElementById('lobby-p1-name').innerText = p1.name;
+                document.getElementById('lobby-p1-img').src = p1.avatar || DEFAULT_AVATAR;
+            }
+            if (p2) {
+                document.getElementById('lobby-p2-name').innerText = p2.name;
+                document.getElementById('lobby-p2-name').style.color = "#fff";
+                document.getElementById('lobby-p2-img').src = p2.avatar || DEFAULT_AVATAR;
+            } else {
+                document.getElementById('lobby-p2-name').innerText = "En attente du joueur 2...";
+                document.getElementById('lobby-p2-name').style.color = "#64748b";
+                document.getElementById('lobby-p2-img').src = WAITING_AVATAR;
+            }
+
+            const startBtn = document.getElementById('host-start-btn');
+            if (myRole === 'p1') {
+                startBtn.style.display = 'inline-block';
+                startBtn.disabled = !(p1 && p2);
+                startBtn.innerText = (p1 && p2) ? "⚔️ Lancer le Mega Draft !" : "En attente du Joueur 2... ⏳";
+            } else {
+                startBtn.style.display = 'none';
+            }
+
+            // === ÉTAT 1 : "drafting" ===
+            if (room.status === "drafting") {
+                db.ref(`draft_rooms/${roomCode}`).onDisconnect().cancel();
+                db.ref(`draft_rooms/${roomCode}/players/p2`).onDisconnect().cancel();
+
+                showScreen('screen-draft');
+                const roundIdx = room.currentRound || 0;
+                const roundData = room.rounds?.[roundIdx];
+
+                const myPick = myRole === 'p1' ? p1?.picks?.[roundIdx] : p2?.picks?.[roundIdx];
+                const otherPick = myRole === 'p1' ? p2?.picks?.[roundIdx] : p1?.picks?.[roundIdx];
+
+                document.getElementById('draft-round-title').innerText = `⚔️ MEGA DRAFT — Tour ${roundIdx + 1} / ${totalRounds}`;
+                const oppEl = document.getElementById('draft-opponent-status');
+                if (otherPick) {
+                    oppEl.innerText = `✅ ${other?.name || 'Adversaire'} a choisi !`;
+                    oppEl.style.color = "#10b981";
+                    oppEl.style.borderColor = "#10b981";
+                } else {
+                    oppEl.innerText = `⏳ ${other?.name || 'Adversaire'} choisit...`;
+                    oppEl.style.color = "#94a3b8";
+                    oppEl.style.borderColor = "#475569";
+                }
+
+                // Rendu des 3 propositions du round (ou verrouillé si déjà choisi)
+                if (roundData && (lastRenderedDraftRound !== roundIdx || Boolean(myPick))) {
+                    lastRenderedDraftRound = roundIdx;
+                    renderDraftRound(roundIdx, totalRounds, roundData, myPick);
+                }
+
+                renderMyDraftTeam(myRole === 'p1' ? p1?.picks : p2?.picks, totalRounds);
+
+                // Quand les deux joueurs ont choisi pour ce round -> l'hôte passe au round suivant ou à la notation
+                if (myRole === 'p1' && p1?.picks?.[roundIdx] && p2?.picks?.[roundIdx]) {
+                    const nextIdx = roundIdx + 1;
+                    if (nextIdx < totalRounds) {
+                        if (!dealingRoundLock[nextIdx] && !room.rounds?.[nextIdx]) {
+                            dealingRoundLock[nextIdx] = true;
+                            const pickedIds = new Set();
+                            for (let i = 0; i <= roundIdx; i++) {
+                                if (p1.picks[i]) pickedIds.add(p1.picks[i].id);
+                                if (p2.picks[i]) pickedIds.add(p2.picks[i].id);
+                            }
+                            const shownSet = new Set(room.shownIds || []);
+                            const nextRoundObj = dealRoundOptions(room.pool || [], shownSet, pickedIds);
+                            const newShown = [...shownSet, ...nextRoundObj.p1Options.map(s => s.id), ...nextRoundObj.p2Options.map(s => s.id)];
+
+                            await db.ref(`draft_rooms/${roomCode}`).update({
+                                [`rounds/${nextIdx}`]: nextRoundObj,
+                                shownIds: newShown,
+                                currentRound: nextIdx
+                            });
+                        }
+                    } else if (!draftCompletedLock) {
+                        draftCompletedLock = true;
+                        const p1Team = [];
+                        const p2Team = [];
+                        for (let i = 0; i < totalRounds; i++) {
+                            p1Team.push(p1.picks[i]);
+                            p2Team.push(p2.picks[i]);
+                        }
+                        await db.ref(`draft_rooms/${roomCode}`).update({
+                            p1Team: p1Team,
+                            p2Team: p2Team,
+                            status: "rating"
+                        });
+                    }
+                }
+            }
+
+            // === ÉTAT 2 : "rating" (Chaque joueur note les choix de l'autre) ===
+            else if (room.status === "rating") {
+                // P1 note p2Team, P2 note p1Team
+                const targetTeam = (myRole === 'p1' ? room.p2Team : room.p1Team) || [];
+                songsToRate = targetTeam;
+
+                const p1Finished = Boolean(p1?.isFinished || p1?.done);
+                const p2Finished = Boolean(p2?.isFinished || p2?.done);
+                if (myRole === 'p1' ? p1Finished : p2Finished) myFinished = true;
+
+                const total = targetTeam.length || totalRounds;
+                const otherProg = Math.min(other?.progress || 0, total);
+                const otherFinished = myRole === 'p1' ? p2Finished : p1Finished;
+
+                document.getElementById('opponent-rate-status').innerText =
+                    `🔒 Notes secrètes | ${other?.name || 'Adversaire'} : ${otherProg} / ${total}`;
+
+                if (!myFinished) {
+                    if (!document.getElementById('screen-rating').classList.contains('active')) {
+                        rateIndex = 0;
+                        myScores = {};
+                        showScreen('screen-rating');
+                        renderRatingSong();
+                    }
+                } else if (!isPreparingMontage) {
+                    showScreen('screen-waiting-reveal');
+                    const msgEl = document.getElementById('waiting-msg');
+                    if (msgEl && other) {
+                        const currentQ = Math.min(otherProg + 1, total);
+                        msgEl.innerText = otherFinished
+                            ? `✅ ${other.name} a aussi terminé ! Préparation du Song vs Song...`
+                            : `En attente de ${other.name}... (${other.name} note ton choix ${currentQ} / ${total})`;
+                    }
+                }
+
+                if (myRole === 'p1' && p1Finished && p2Finished && !sentPreparing) {
+                    sentPreparing = true;
+                    db.ref(`draft_rooms/${roomCode}/status`).set("preparing_montage");
+                }
+            }
+
+            // === ÉTAT 3 : "preparing_montage" ===
+            else if (room.status === "preparing_montage") {
+                myFinished = true;
+                showScreen('screen-waiting-reveal');
+
+                const iAmReady = myRole === 'p1' ? Boolean(p1?.montageReady) : Boolean(p2?.montageReady);
+                const otherReady = myRole === 'p1' ? Boolean(p2?.montageReady) : Boolean(p1?.montageReady);
+
+                if (iAmReady && !otherReady) {
+                    document.getElementById('waiting-msg').innerText =
+                        `✅ Tes vidéos sont prêtes ! En attente que ${other?.name || "l'autre joueur"} finisse de charger...`;
+                }
+
+                if (!isPreparingMontage) {
+                    isPreparingMontage = true;
+                    const allSongs = [...(room.p1Team || []), ...(room.p2Team || [])];
+                    prepareMontageAssets(allSongs);
+                }
+
+                if (myRole === 'p1' && p1?.montageReady && p2?.montageReady && !sentMontage) {
+                    sentMontage = true;
+                    db.ref(`draft_rooms/${roomCode}/status`).set("montage");
+                }
+            }
+
+            // === ÉTAT 4 : "montage" (Vidéo Song vs Song) ===
+            else if (room.status === "montage") {
+                myFinished = true;
+                montageStarted = true;
+                showScreen('screen-montage');
+                prepareAndLaunchSongVsSong(room);
+            }
+        });
+    }
+
+    // =========================================================================
+    // 5. PHASE DRAFT : AFFICHAGE DES 3 CARTES & SÉLECTION
+    // =========================================================================
+    function renderDraftRound(roundIdx, totalRounds, roundData, myPick) {
+        const myOptions = (myRole === 'p1' ? roundData.p1Options : roundData.p2Options) || [];
+        const grid = document.getElementById('draft-choices-grid');
+        grid.innerHTML = "";
+
+        if (myPick) {
+            document.getElementById('draft-lock-msg').innerHTML =
+                `<span style="color:#10b981; font-weight:bold;">✅ Tu as choisi : ${myPick.title} — En attente du choix de l'adversaire...</span>`;
+        } else {
+            document.getElementById('draft-preview-box').innerHTML =
+                `<div style="height:100%; display:flex; align-items:center; justify-content:center; color:#64748b; padding:12px; text-align:center;">Clique sur "🎧 Écouter" pour prévisualiser</div>`;
+            document.getElementById('draft-preview-title').innerText = "Aucune musique sélectionnée";
+            document.getElementById('draft-lock-msg').innerText = "L'adversaire a ses propres 3 propositions (différentes des tiennes).";
+        }
+
+        myOptions.forEach((song, optIdx) => {
+            const isPicked = Boolean(myPick && myPick.id === song.id);
+            const isDimmed = Boolean(myPick && !isPicked);
+            const thumb = getThumb(song);
+
+            const card = document.createElement('div');
+            card.className = `draft-card ${isPicked ? 'picked' : ''} ${isDimmed ? 'dimmed' : ''}`;
+            card.innerHTML = `
+                ${thumb ? `<img src="${thumb}" class="draft-thumb" referrerpolicy="no-referrer" onerror="this.style.display='none'">` : `<div class="draft-thumb" style="display:flex; align-items:center; justify-content:center; font-size:2.2rem;">🎵</div>`}
+                <div class="draft-card-body">
+                    <div>
+                        <span class="draft-type-badge">${song.type || 'OP'}</span>
+                        <div class="draft-card-title">${song.title}</div>
+                    </div>
+                    <div class="draft-card-actions">
+                        <button onclick="previewDraftOption(${roundIdx}, ${optIdx})" style="background:#334155;">🎧 Écouter</button>
+                        <button onclick="pickDraftOption(${roundIdx}, ${optIdx})" ${myPick ? 'disabled' : ''} style="background:${isPicked ? '#10b981' : 'var(--accent)'};">
+                            ${isPicked ? '✓ Choisi' : '✅ Choisir'}
+                        </button>
+                    </div>
+                </div>
+            `;
+            grid.appendChild(card);
+        });
+    }
+
+    function previewDraftOption(roundIdx, optIdx) {
+        const roundData = currentRoomData?.rounds?.[roundIdx];
+        const myOptions = (myRole === 'p1' ? roundData?.p1Options : roundData?.p2Options) || [];
+        const song = myOptions[optIdx];
+        if (!song) return;
+
+        document.getElementById('draft-preview-title').innerText = `${song.title} (${song.type || 'OP'})`;
+        const box = document.getElementById('draft-preview-box');
+        if (song.as) {
+            box.innerHTML = `<video src="${song.as}" controls autoplay playsinline></video>`;
+        } else if (song.yt) {
+            box.innerHTML = `<iframe src="https://www.youtube.com/embed/${song.yt}?autoplay=1&rel=0&controls=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+        } else {
+            box.innerHTML = `<div style="height:100%; display:flex; align-items:center; justify-content:center; color:#ef4444;">⚠️ Aucun lien</div>`;
+        }
+    }
+
+    async function pickDraftOption(roundIdx, optIdx) {
+        if (isSubmittingPick || !roomCode || !myRole) return;
+        const roundData = currentRoomData?.rounds?.[roundIdx];
+        const myOptions = (myRole === 'p1' ? roundData?.p1Options : roundData?.p2Options) || [];
+        const song = myOptions[optIdx];
+        if (!song) return;
+
+        isSubmittingPick = true;
+        try {
+            document.getElementById('draft-preview-box').innerHTML = "";
+            await db.ref(`draft_rooms/${roomCode}/players/${myRole}`).update({
+                [`picks/${roundIdx}`]: song,
+                pickRound: roundIdx + 1
+            });
+        } catch (err) {
+            alert("Erreur Firebase : " + err.message);
+        } finally {
+            isSubmittingPick = false;
+        }
+    }
+
+    function renderMyDraftTeam(picksObj, totalRounds) {
+        const strip = document.getElementById('draft-my-team-strip');
+        strip.innerHTML = "";
+        const picks = picksObj || {};
+        let count = 0;
+
+        for (let i = 0; i < totalRounds; i++) {
+            const s = picks[i];
+            const chip = document.createElement('div');
+            chip.className = 'team-chip';
+            if (s) {
+                count++;
+                const thumb = getThumb(s);
+                chip.style.borderColor = "#10b981";
+                chip.innerHTML = `
+                    ${thumb ? `<img src="${thumb}" referrerpolicy="no-referrer" onerror="this.style.display='none'">` : `<div style="height:74px; display:flex; align-items:center; justify-content:center; background:#1e293b;">🎵</div>`}
+                    <div class="team-chip-title">${i + 1}. ${s.title}</div>
+                `;
+            } else {
+                chip.innerHTML = `
+                    <div style="height:74px; display:flex; align-items:center; justify-content:center; color:#475569; font-weight:bold;">#${i + 1}</div>
+                    <div class="team-chip-title" style="color:#475569; text-align:center;">En attente</div>
+                `;
+            }
+            strip.appendChild(chip);
+        }
+        document.getElementById('draft-team-count').innerText = `${count} / ${totalRounds}`;
+    }
+
+    // =========================================================================
+    // 6. PHASE DE NOTATION DES CHOIX DE L'ADVERSAIRE
+    // =========================================================================
+    function renderRatingSong() {
+        const song = songsToRate[rateIndex];
+        if (!song) return;
+
+        const otherName = myRole === 'p1'
+            ? (currentRoomData?.players?.p2?.name || "Joueur 2")
+            : (currentRoomData?.players?.p1?.name || "Joueur 1");
+
+        document.getElementById('rating-counter').innerText = `Choix adverse ${rateIndex + 1} / ${songsToRate.length}`;
+        document.getElementById('rating-subtitle').innerText = `Tu notes le choix du round ${rateIndex + 1} de ${otherName} !`;
+
+        const typeStr = (song.type || "").toUpperCase();
+        document.getElementById('rate-title').innerText = (song.title.toUpperCase().includes(`(${typeStr})`))
+            ? song.title
+            : `${song.title} (${typeStr})`;
+
+        const box = document.getElementById('rate-player-box');
+        if (song.as) {
+            box.innerHTML = `<video src="${song.as}" controls autoplay playsinline></video>`;
+        } else if (song.yt) {
+            box.innerHTML = `
+                <iframe
+                    src="https://www.youtube.com/embed/${song.yt}?autoplay=1&rel=0&controls=1"
+                    style="width:100%; height:100%; border:none;"
+                    allow="autoplay; encrypted-media"
+                    allowfullscreen>
+                </iframe>
+            `;
+        } else {
+            box.innerHTML = `<div style="height:100%; display:flex; align-items:center; justify-content:center; color:#ef4444;">⚠️ Aucun lien</div>`;
+        }
+
+        onScoreChange(myScores[rateIndex] !== undefined ? myScores[rateIndex] : 5.0);
+        document.getElementById('prev-rate-btn').style.display = rateIndex > 0 ? 'block' : 'none';
+        document.getElementById('next-rate-btn').innerText = (rateIndex === songsToRate.length - 1) ? "Valider mes notes ✅" : "Valider & Suivant ➡️";
+    }
+
+    function onScoreChange(val) {
+        let num = Math.max(0, Math.min(10, parseFloat(val) || 0));
+        num = Math.round(num * 10) / 10;
+        const formatted = num.toFixed(1);
+        document.getElementById('score-display').innerText = formatted;
+        document.getElementById('score-slider').value = formatted;
+        document.getElementById('score-input').value = formatted;
+        myScores[rateIndex] = num;
+    }
+
+    function adjustScore(delta) {
+        onScoreChange((parseFloat(document.getElementById('score-slider').value) || 0) + delta);
+    }
+
+    function prevRate() {
+        if (isSubmittingRate || myFinished) return;
+        if (rateIndex > 0) {
+            rateIndex--;
+            renderRatingSong();
+        }
+    }
+
+    async function nextRate() {
+        if (isSubmittingRate || myFinished || !songsToRate.length || rateIndex >= songsToRate.length) return;
+        isSubmittingRate = true;
+        const nextBtn = document.getElementById('next-rate-btn');
+        nextBtn.disabled = true;
+
+        try {
+            const idx = rateIndex;
+            const isLast = (idx >= songsToRate.length - 1);
+            const rawScore = myScores[idx];
+            const scoreToSave = (rawScore !== undefined && !isNaN(parseFloat(rawScore)))
+                ? Math.round(Math.max(0, Math.min(10, parseFloat(rawScore))) * 10) / 10
+                : 5.0;
+
+            const updates = {
+                [`scores/${idx}`]: scoreToSave,
+                progress: Math.min(idx + 1, songsToRate.length)
+            };
+
+            if (isLast) {
+                myFinished = true;
+                rateIndex = songsToRate.length;
+                document.getElementById('rate-player-box').innerHTML = "";
+                showScreen('screen-waiting-reveal');
+                updates.isFinished = true;
+                updates.done = true;
+            }
+
+            await db.ref(`draft_rooms/${roomCode}/players/${myRole}`).update(updates);
+            if (!isLast) {
+                rateIndex = idx + 1;
+                renderRatingSong();
+            }
+        } catch (err) {
+            alert("Erreur Firebase : " + err.message);
+        } finally {
+            isSubmittingRate = false;
+            nextBtn.disabled = false;
+        }
+    }
+
+    // =========================================================================
+    // 7. PRÉCHARGEMENT MUTUEL AVANT LE SONG VS SONG
+    // =========================================================================
+    async function prepareMontageAssets(songs) {
+        const msgEl = document.getElementById('waiting-msg');
+        const asSongs = songs.filter(s => Boolean(s && s.as && s.as.trim()));
+        const hasYt = songs.some(s => Boolean(s && s.yt && s.yt.trim()));
+
+        for (let i = 0; i < asSongs.length; i++) {
+            const url = asSongs[i].as.trim();
+            if (msgEl) msgEl.innerText = `⏳ Préchargement des vidéos (${i + 1} / ${asSongs.length})...`;
+            if (!blobCache.has(url)) {
+                const ctrl = new AbortController();
+                const timeout = setTimeout(() => ctrl.abort(), 10000);
+                try {
+                    const resp = await fetch(url, { signal: ctrl.signal });
+                    if (resp.ok) {
+                        const blob = await resp.blob();
+                        blobCache.set(url, URL.createObjectURL(blob));
+                    }
+                } catch {
+                    // Lecture directe utilisée si timeout/CORS
+                } finally {
+                    clearTimeout(timeout);
+                }
+            }
+        }
+
+        if (hasYt && !ytApiLoaded) {
+            if (msgEl) msgEl.innerText = "⏳ Connexion au lecteur YouTube...";
+            let waited = 0;
+            while (!ytApiLoaded && waited < 4000) {
+                await new Promise(r => setTimeout(r, 150));
+                waited += 150;
+            }
+        }
+
+        await db.ref(`draft_rooms/${roomCode}/players/${myRole}/montageReady`).set(true);
+    }
+
+    // =========================================================================
+    // 8. MONTAGE FINAL SONG VS SONG (2 PLATINES + FONDU GPU)
+    // =========================================================================
+    function initMontageYtPlayers() {
+        if (!ytApiLoaded || mYtPlayerA || mYtPlayerB) return;
+
+        const onYtErr = (e) => {
+            const isActive = (mIsDeckA && e.target === mYtPlayerA) || (!mIsDeckA && e.target === mYtPlayerB);
+            if (!isActive) return;
+            setTimeout(() => skipMontageClip(), 2000);
+        };
+
+        const checkBothReady = () => {
+            if (mYtReadyA && mYtReadyB) playMontageStep();
+        };
+
+        mYtPlayerA = new YT.Player('m-yt-a', {
+            width: '100%', height: '100%',
+            playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
+            events: { 'onReady': () => { mYtReadyA = true; checkBothReady(); }, 'onError': onYtErr }
+        });
+        mYtPlayerB = new YT.Player('m-yt-b', {
+            width: '100%', height: '100%',
+            playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
+            events: { 'onReady': () => { mYtReadyB = true; checkBothReady(); }, 'onError': onYtErr }
+        });
+    }
+
+    function onYouTubeIframeAPIReady() {
+        ytApiLoaded = true;
+        if (pendingYtMontageInit) {
+            pendingYtMontageInit = false;
+            initMontageYtPlayers();
+        }
+    }
+
+    function clearAllMontageTimers() {
+        clearInterval(mTimerInterval);
+        clearInterval(mP2Interval);
+        clearInterval(mCrossfadeInterval);
+        clearInterval(mYtPreloadInterval);
+        clearInterval(mYtConfirmInterval);
+    }
+
+    function getSafeRefrainTime(dur) {
+        if (!dur || isNaN(dur) || dur <= 0) return 71.0;
+        if (dur >= 79.0) return 71.0;
+        if (dur >= 66.0) return Math.max(58.0, dur - 8.5);
+        return 0.0;
+    }
+
+    function startMontageGpuFade(el) {
+        if (!el) return;
+        el.style.transition = 'none';
+        el.style.opacity = '0';
+        el.style.display = 'block';
+        el.style.zIndex = '3';
+        el.style.willChange = 'opacity';
+        void el.offsetWidth;
+        el.style.transition = 'opacity 1.5s linear';
+        el.style.opacity = '1';
+    }
+
+    function prepareAndLaunchSongVsSong(room) {
+        const p1 = room.players.p1;
+        const p2 = room.players.p2;
+        const p1Team = room.p1Team || [];
+        const p2Team = room.p2Team || [];
+
+        document.getElementById('m-p1-name').innerText = p1.name;
+        document.getElementById('m-p1-avatar').src = p1.avatar || DEFAULT_AVATAR;
+        document.getElementById('m-p2-name').innerText = p2.name;
+        document.getElementById('m-p2-avatar').src = p2.avatar || DEFAULT_AVATAR;
+
+        // Construction des N duels (2 étapes par duel : choix P1 vs choix P2)
+        montageSteps = [];
+        const totalDuels = Math.min(p1Team.length, p2Team.length);
+
+        for (let d = 0; d < totalDuels; d++) {
+            // La note du choix P1 a été donnée par P2 ; la note du choix P2 a été donnée par P1
+            const s1 = parseFloat(p2.scores?.[d] ?? 0);
+            const s2 = parseFloat(p1.scores?.[d] ?? 0);
+
+            montageSteps.push({
+                duelIndex: d,
+                duelNumber: d + 1,
+                totalDuels: totalDuels,
+                side: 'p1',
+                p1Name: p1.name,
+                p2Name: p2.name,
+                song: p1Team[d],
+                s1: s1,
+                s2: s2
+            });
+
+            montageSteps.push({
+                duelIndex: d,
+                duelNumber: d + 1,
+                totalDuels: totalDuels,
+                side: 'p2',
+                p1Name: p1.name,
+                p2Name: p2.name,
+                song: p2Team[d],
+                s1: s1,
+                s2: s2
+            });
+        }
+
+        montageStepIndex = 0;
+        document.getElementById('final-podium-overlay').classList.remove('active');
+        showScreen('screen-montage');
+
+        const allSongs = [...p1Team, ...p2Team];
+        const hasYt = allSongs.some(s => Boolean(s && s.yt && s.yt.trim()));
+        if (hasYt && !mYtPlayerA && !mYtPlayerB) {
+            if (ytApiLoaded) initMontageYtPlayers();
+            else pendingYtMontageInit = true;
+        } else {
+            playMontageStep();
+        }
+    }
+
+    function updateVsSidebarHUD(step) {
+        const p1Panel = document.getElementById('m-panel-p1');
+        const p2Panel = document.getElementById('m-panel-p2');
+        p1Panel.classList.toggle('active-turn', step.side === 'p1');
+        p2Panel.classList.toggle('active-turn', step.side === 'p2');
+
+        // Calcul cumulatif jusqu'au duel actuel
+        let p1Wins = 0, p2Wins = 0, p1Pts = 0, p2Pts = 0;
+        for (let d = 0; d <= step.duelIndex; d++) {
+            const p1Step = montageSteps[d * 2];
+            if (!p1Step) continue;
+            const isPastDuel = d < step.duelIndex;
+            const isCurrentRevealed = (d === step.duelIndex && step.side === 'p2');
+
+            if (isPastDuel || isCurrentRevealed) {
+                p1Pts += p1Step.s1;
+                p2Pts += p1Step.s2;
+                if (p1Step.s1 > p1Step.s2) p1Wins++;
+                else if (p1Step.s2 > p1Step.s1) p2Wins++;
+            } else if (d === step.duelIndex && step.side === 'p1') {
+                p1Pts += p1Step.s1;
+            }
+        }
+
+        document.getElementById('m-p1-score').innerText = step.s1.toFixed(1);
+        document.getElementById('m-p2-score').innerText = (step.side === 'p2') ? step.s2.toFixed(1) : '???';
+        document.getElementById('m-p1-total').innerText = `🏆 ${p1Wins} | ${p1Pts.toFixed(1)} pts`;
+        document.getElementById('m-p2-total').innerText = `🏆 ${p2Wins} | ${p2Pts.toFixed(1)} pts`;
+
+        const activePlayerName = step.side === 'p1' ? step.p1Name : step.p2Name;
+        const activeScore = step.side === 'p1' ? step.s1 : step.s2;
+        document.getElementById('m-duel-badge').innerText = `⚔️ DUEL ${step.duelNumber} / ${step.totalDuels} — ${activePlayerName}`;
+        document.getElementById('m-title').innerText = step.song.title;
+        document.getElementById('m-side-score').innerText = `NOTE : ${activeScore.toFixed(1)}`;
+
+        const winBadge = document.getElementById('m-duel-winner');
+        if (step.side === 'p2') {
+            winBadge.style.display = 'block';
+            if (step.s1 > step.s2) {
+                winBadge.style.background = 'rgba(56, 189, 248, 0.95)';
+                winBadge.innerText = `🏆 ${step.p1Name} GAGNE LE DUEL (${step.s1.toFixed(1)} vs ${step.s2.toFixed(1)})`;
+            } else if (step.s2 > step.s1) {
+                winBadge.style.background = 'rgba(16, 185, 129, 0.95)';
+                winBadge.innerText = `🏆 ${step.p2Name} GAGNE LE DUEL (${step.s2.toFixed(1)} vs ${step.s1.toFixed(1)})`;
+            } else {
+                winBadge.style.background = 'rgba(245, 158, 11, 0.95)';
+                winBadge.innerText = `🤝 ÉGALITÉ (${step.s1.toFixed(1)} vs ${step.s2.toFixed(1)})`;
+            }
+        } else {
+            winBadge.style.display = 'none';
+        }
+    }
+
+    function showFinalWinnerPodium() {
+        let p1Wins = 0, p2Wins = 0, p1Pts = 0, p2Pts = 0;
+        let p1Name = "JOUEUR 1", p2Name = "JOUEUR 2";
+
+        for (let i = 0; i < montageSteps.length; i += 2) {
+            const st = montageSteps[i];
+            p1Name = st.p1Name;
+            p2Name = st.p2Name;
+            p1Pts += st.s1;
+            p2Pts += st.s2;
+            if (st.s1 > st.s2) p1Wins++;
+            else if (st.s2 > st.s1) p2Wins++;
+        }
+
+        const titleEl = document.getElementById('final-winner-title');
+        if (p1Wins > p2Wins || (p1Wins === p2Wins && p1Pts > p2Pts)) {
+            titleEl.innerText = `🏆 VAINQUEUR : ${p1Name} !`;
+        } else if (p2Wins > p1Wins || (p1Wins === p2Wins && p2Pts > p1Pts)) {
+            titleEl.innerText = `🏆 VAINQUEUR : ${p2Name} !`;
+        } else {
+            titleEl.innerText = `🤝 ÉGALITÉ PARFAITE !`;
+        }
+
+        document.getElementById('final-winner-stats').innerHTML = `
+            <div><b>${p1Name}</b> : ${p1Wins} duel(s) gagné(s) — <b>${p1Pts.toFixed(1)} pts</b></div>
+            <div><b>${p2Name}</b> : ${p2Wins} duel(s) gagné(s) — <b>${p2Pts.toFixed(1)} pts</b></div>
+        `;
+        document.getElementById('final-podium-overlay').classList.add('active');
+    }
+
+    function playMontageStep() {
+        clearAllMontageTimers();
+        mPaused = false;
+        mCrossfadeActive = false;
+        mPausedDecks = { a: false, b: false, ytA: false, ytB: false };
+        document.getElementById('m-pause-btn').innerText = "⏸️ Pause";
+        document.getElementById('final-podium-overlay').classList.remove('active');
+
+        const bar = document.getElementById('m-timer-bar');
+        bar.style.width = '0%';
+
+        if (montageStepIndex >= montageSteps.length) {
+            bar.style.width = '100%';
+            showFinalWinnerPodium();
+            return;
+        }
+
+        const step = montageSteps[montageStepIndex];
+        const nextStep = montageSteps[montageStepIndex + 1];
+        const item = step.song;
+        const nextItem = nextStep?.song;
+
+        updateVsSidebarHUD(step);
+
+        const activeVid = mIsDeckA ? document.getElementById('m-deck-a') : document.getElementById('m-deck-b');
+        const standbyVid = mIsDeckA ? document.getElementById('m-deck-b') : document.getElementById('m-deck-a');
+
+        const activeYtEl = (mIsDeckA ? mYtPlayerA : mYtPlayerB)?.getIframe?.() || document.getElementById(mIsDeckA ? 'm-yt-a' : 'm-yt-b');
+        const standbyYtEl = (mIsDeckA ? mYtPlayerB : mYtPlayerA)?.getIframe?.() || document.getElementById(mIsDeckA ? 'm-yt-b' : 'm-yt-a');
+        const activeYt = mIsDeckA ? mYtPlayerA : mYtPlayerB;
+        const standbyYt = mIsDeckA ? mYtPlayerB : mYtPlayerA;
+
+        [activeVid, standbyVid].forEach(v => {
+            if (v) { v.onended = null; v.onseeked = null; v.ontimeupdate = null; v.onerror = null; v.style.transition = 'none'; v.style.willChange = 'auto'; }
+        });
+        [activeYtEl, standbyYtEl].forEach(el => {
+            if (el) { el.style.transition = 'none'; el.style.willChange = 'auto'; el.style.width = '100%'; el.style.height = '100%'; }
+        });
+
+        const getSrc = (s) => {
+            if (!s) return "";
+            const raw = (s.as && s.as.trim()) || "";
+            return raw ? (blobCache.get(raw) || raw) : "";
+        };
+
+        const directUrl = getSrc(item);
+        const isDirect = Boolean(directUrl);
+
+        let hasSwitched = false;
+        const nextTrack = () => {
+            if (hasSwitched) return;
+            hasSwitched = true;
+            clearAllMontageTimers();
+            if (activeVid) { activeVid.onended = null; activeVid.onseeked = null; activeVid.ontimeupdate = null; }
+
+            if (isDirect) activeVid.pause();
+            else if (activeYt && typeof activeYt.pauseVideo === 'function') activeYt.pauseVideo();
+
+            mIsDeckA = !mIsDeckA;
+            montageStepIndex++;
+            playMontageStep();
+        };
+
+        const preloadStandby = () => {
+            if (!nextItem) return;
+            const nextDirect = getSrc(nextItem);
+            if (nextDirect) {
+                standbyVid.dataset.mIndex = String(montageStepIndex + 1);
+                standbyVid.src = nextDirect;
+                standbyVid.muted = false;
+                standbyVid.volume = 0;
+                standbyVid.onloadedmetadata = () => {
+                    standbyVid.onloadedmetadata = null;
+                    standbyVid.currentTime = (standbyVid.duration && standbyVid.duration > 49) ? 48.0 : 0;
+                };
+                standbyVid.load();
+            } else if (nextItem.yt && standbyYt && typeof standbyYt.loadVideoById === 'function') {
+                if (mIsDeckA) mYtIndexB = montageStepIndex + 1;
+                else mYtIndexA = montageStepIndex + 1;
+
+                standbyYt.mute();
+                standbyYt.loadVideoById({ videoId: nextItem.yt.trim(), startSeconds: 48 });
+                clearInterval(mYtPreloadInterval);
+                mYtPreloadInterval = setInterval(() => {
+                    standbyYt.mute();
+                    if (standbyYt.getPlayerState() === YT.PlayerState.PLAYING) {
+                        clearInterval(mYtPreloadInterval);
+                        standbyYt.pauseVideo();
+                        standbyYt.seekTo(48, true);
+                    }
+                }, 50);
+            }
+        };
+
+        const triggerFadeOutToNext = () => {
+            if (hasSwitched || !nextItem) return;
+            mCrossfadeActive = true;
+            const nextDirect = getSrc(nextItem);
+
+            const fadeOutActive = (p) => {
+                if (isDirect) activeVid.volume = Math.max(0.20, 1.0 - (p * 0.80));
+                else if (activeYt) activeYt.setVolume(Math.floor(100 - (p * 80)));
+            };
+
+            if (nextDirect && standbyVid.src) {
+                standbyVid.muted = false;
+                standbyVid.volume = 0;
+                startMontageGpuFade(standbyVid);
+                standbyVid.play().catch(() => {});
+                let stepCount = 0;
+                mCrossfadeInterval = setInterval(() => {
+                    if (mPaused) return;
+                    stepCount++;
+                    const p = stepCount / 15;
+                    fadeOutActive(p);
+                    standbyVid.volume = Math.min(1.0, p);
+                    if (stepCount >= 15) clearInterval(mCrossfadeInterval);
+                }, 100);
+            } else if (nextItem.yt && standbyYt) {
+                clearInterval(mYtPreloadInterval);
+                standbyYt.setVolume(0);
+                standbyYt.unMute();
+                if (Math.abs((standbyYt.getCurrentTime?.() || 0) - 48) > 1.5) standbyYt.seekTo(48, true);
+                standbyYt.playVideo();
+
+                clearInterval(mYtConfirmInterval);
+                mYtConfirmInterval = setInterval(() => {
+                    if (mPaused || hasSwitched) { if (hasSwitched) clearInterval(mYtConfirmInterval); return; }
+                    if (standbyYt.getPlayerState() === YT.PlayerState.PLAYING) {
+                        clearInterval(mYtConfirmInterval);
+                        standbyYt.unMute();
+                        standbyYt.setVolume(0);
+                        startMontageGpuFade(standbyYtEl);
+
+                        let stepCount = 0;
+                        mCrossfadeInterval = setInterval(() => {
+                            if (mPaused) return;
+                            stepCount++;
+                            const p = stepCount / 15;
+                            fadeOutActive(p);
+                            standbyYt.unMute();
+                            standbyYt.setVolume(Math.floor(p * 100));
+                            if (stepCount >= 15) clearInterval(mCrossfadeInterval);
+                        }, 100);
+                    }
+                }, 50);
+            }
+        };
+
+        // CAS 1 : ANISONGDB ("as")
+        if (isDirect) {
+            if (activeYtEl) activeYtEl.style.display = 'none';
+            if (standbyYtEl) { standbyYtEl.style.display = 'block'; standbyYtEl.style.opacity = '0'; standbyYtEl.style.zIndex = '1'; }
+            if (activeYt && typeof activeYt.pauseVideo === 'function') activeYt.pauseVideo();
+
+            activeVid.style.display = 'block'; activeVid.style.zIndex = '2'; activeVid.style.opacity = '1';
+            standbyVid.style.display = 'block'; standbyVid.style.zIndex = '1'; standbyVid.style.opacity = '0';
+            activeVid.muted = false;
+            activeVid.volume = 1.0;
+
+            const alreadyPlaying = activeVid.dataset.mIndex === String(montageStepIndex) && !activeVid.paused;
+            if (!alreadyPlaying) {
+                if (activeVid.src !== directUrl) { activeVid.src = directUrl; activeVid.load(); }
+                const startAt48 = () => {
+                    activeVid.onloadedmetadata = null;
+                    activeVid.currentTime = (activeVid.duration && activeVid.duration > 49) ? 48.0 : 0;
+                    activeVid.play().catch(() => {});
+                };
+                if (activeVid.readyState >= 1) startAt48();
+                else activeVid.onloadedmetadata = startAt48;
+            }
+            activeVid.dataset.mIndex = String(montageStepIndex);
+
+            preloadStandby();
+
+            let clipStart = null;
+            let phase = 1;
+
+            const startPhase2AS = () => {
+                activeVid.onseeked = null;
+                phase = 2;
+                activeVid.play().catch(() => {});
+
+                let p2Elapsed = 0;
+                let p2LastTick = Date.now();
+                let p2FadeStarted = false;
+
+                clearInterval(mP2Interval);
+                mP2Interval = setInterval(() => {
+                    const now = Date.now();
+                    const dt = (now - p2LastTick) / 1000;
+                    p2LastTick = now;
+
+                    if (mPaused || (activeVid.paused && !activeVid.ended)) return;
+
+                    p2Elapsed += dt;
+                    bar.style.width = Math.min(((10.0 + p2Elapsed) / 17.0) * 100, 100) + '%';
+
+                    if (p2Elapsed >= 5.5 && !p2FadeStarted) {
+                        p2FadeStarted = true;
+                        triggerFadeOutToNext();
+                    }
+                    if (p2Elapsed >= 7.0) {
+                        clearInterval(mP2Interval);
+                        nextTrack();
+                    }
+                }, 50);
+            };
+
+            activeVid.onended = () => {
+                if (hasSwitched) return;
+                if (phase === 1 && clipStart !== null) clipStart = -(activeVid.duration - clipStart);
+                activeVid.currentTime = 0;
+                activeVid.play().catch(() => {});
+            };
+            activeVid.onerror = () => { setTimeout(() => skipMontageClip(), 1500); };
+
+            activeVid.ontimeupdate = () => {
+                if (phase === "loading" || activeVid.paused || activeVid.seeking || mPaused) return;
+                if (clipStart === null && activeVid.currentTime >= 47.5) clipStart = activeVid.currentTime;
+                if (clipStart === null) return;
+
+                const elapsed = activeVid.currentTime - clipStart;
+                if (phase === 1) {
+                    bar.style.width = Math.min((elapsed / 17.0) * 100, 58.8) + '%';
+                    if (elapsed >= 10.0) {
+                        phase = "loading";
+                        bar.style.width = '58.8%';
+                        const targetJump = getSafeRefrainTime(activeVid.duration);
+                        if (Math.abs(targetJump - activeVid.currentTime) < 1.0) startPhase2AS();
+                        else { activeVid.currentTime = targetJump; activeVid.onseeked = startPhase2AS; }
+                    }
+                }
+            };
+            return;
+        }
+
+        // CAS 2 : YOUTUBE ("yt")
+        if (activeVid) { activeVid.style.display = 'none'; activeVid.pause(); }
+        if (standbyVid) { standbyVid.style.display = 'none'; standbyVid.pause(); }
+
+        if (activeYtEl) { activeYtEl.style.display = 'block'; activeYtEl.style.zIndex = '2'; activeYtEl.style.opacity = '1'; }
+        if (standbyYtEl) { standbyYtEl.style.display = 'block'; standbyYtEl.style.zIndex = '1'; standbyYtEl.style.opacity = '0'; }
+
+        if (activeYt && typeof activeYt.loadVideoById === 'function') {
+            activeYt.unMute();
+            activeYt.setVolume(100);
+            const activeYtIndex = mIsDeckA ? mYtIndexA : mYtIndexB;
+            const alreadyPlayingThisYt = (activeYtIndex === montageStepIndex) && (activeYt.getPlayerState() === YT.PlayerState.PLAYING);
+            if (!alreadyPlayingThisYt) {
+                if (mIsDeckA) mYtIndexA = montageStepIndex;
+                else mYtIndexB = montageStepIndex;
+                activeYt.loadVideoById({ videoId: item.yt.trim(), startSeconds: 48 });
+            }
+        }
+
+        preloadStandby();
+
+        let totalElapsed = 0;
+        let lastTickTime = Date.now();
+        let hasJumpedRefrain = false;
+        let transitionStarted = false;
+        let ytRestartLock = false;
+
+        mTimerInterval = setInterval(() => {
+            const now = Date.now();
+            const dt = (now - lastTickTime) / 1000;
+            lastTickTime = now;
+
+            if (!activeYt || typeof activeYt.getPlayerState !== 'function') return;
+            const state = activeYt.getPlayerState();
+
+            if (state === YT.PlayerState.PLAYING) ytRestartLock = false;
+            if (state === YT.PlayerState.ENDED && !ytRestartLock) {
+                ytRestartLock = true;
+                activeYt.seekTo(0, true);
+                activeYt.playVideo();
+            }
+
+            if (mPaused || state === YT.PlayerState.PAUSED || (state !== YT.PlayerState.PLAYING && !transitionStarted)) return;
+
+            totalElapsed += dt;
+            bar.style.width = Math.min((totalElapsed / 17.0) * 100, 100) + '%';
+
+            if (totalElapsed >= 10.0 && !hasJumpedRefrain) {
+                hasJumpedRefrain = true;
+                const dur = activeYt.getDuration ? activeYt.getDuration() : 999;
+                const targetJump = getSafeRefrainTime(dur);
+                if (targetJump === 0.0 || targetJump >= 66.0) activeYt.seekTo(targetJump, true);
+            }
+
+            if (totalElapsed >= 15.5 && !transitionStarted && nextItem) {
+                transitionStarted = true;
+                triggerFadeOutToNext();
+            }
+
+            if (totalElapsed >= 17.0) {
+                clearInterval(mTimerInterval);
+                clearInterval(mCrossfadeInterval);
+                nextTrack();
+            }
+        }, 50);
+    }
+
+    function toggleMontagePause() {
+        const deckA = document.getElementById('m-deck-a');
+        const deckB = document.getElementById('m-deck-b');
+        const ytElA = mYtPlayerA?.getIframe?.() || document.getElementById('m-yt-a');
+        const ytElB = mYtPlayerB?.getIframe?.() || document.getElementById('m-yt-b');
+        const btn = document.getElementById('m-pause-btn');
+
+        if (!mPaused) {
+            mPaused = true;
+            mPausedDecks = { a: false, b: false, ytA: false, ytB: false };
+            if (deckA && !deckA.paused && !deckA.ended) { mPausedDecks.a = true; deckA.pause(); }
+            if (deckB && !deckB.paused && !deckB.ended) { mPausedDecks.b = true; deckB.pause(); }
+
+            if (mYtPlayerA && typeof mYtPlayerA.getPlayerState === 'function') {
+                const stA = mYtPlayerA.getPlayerState();
+                const visA = ytElA && (ytElA.style.zIndex === '2' || ytElA.style.zIndex === '3');
+                if ((stA === 1 || stA === 3) && (visA || mCrossfadeActive)) { mPausedDecks.ytA = true; mYtPlayerA.pauseVideo(); }
+            }
+            if (mYtPlayerB && typeof mYtPlayerB.getPlayerState === 'function') {
+                const stB = mYtPlayerB.getPlayerState();
+                const visB = ytElB && (ytElB.style.zIndex === '2' || ytElB.style.zIndex === '3');
+                if ((stB === 1 || stB === 3) && (visB || mCrossfadeActive)) { mPausedDecks.ytB = true; mYtPlayerB.pauseVideo(); }
+            }
+
+            [deckA, deckB, ytElA, ytElB].forEach(el => {
+                if (el && el.style.zIndex === '3') {
+                    const currOp = getComputedStyle(el).opacity;
+                    el.style.transition = 'none';
+                    el.style.opacity = currOp;
+                }
+            });
+            btn.innerText = "▶️ Reprendre";
+        } else {
+            mPaused = false;
+            if (mPausedDecks.a && deckA) deckA.play().catch(() => {});
+            if (mPausedDecks.b && deckB) deckB.play().catch(() => {});
+            if (mPausedDecks.ytA && mYtPlayerA) mYtPlayerA.playVideo();
+            if (mPausedDecks.ytB && mYtPlayerB) mYtPlayerB.playVideo();
+
+            [deckA, deckB, ytElA, ytElB].forEach(el => {
+                if (el && el.style.zIndex === '3' && parseFloat(el.style.opacity) < 1) {
+                    el.style.transition = 'opacity 1s linear';
+                    el.style.opacity = '1';
+                }
+            });
+            mPausedDecks = { a: false, b: false, ytA: false, ytB: false };
+            btn.innerText = "⏸️ Pause";
+        }
+    }
+
+    function resetAllMontageDecks() {
+        clearAllMontageTimers();
+        mYtIndexA = -1;
+        mYtIndexB = -1;
+        ['m-deck-a', 'm-deck-b'].forEach(id => {
+            const v = document.getElementById(id);
+            if (v) { v.onended = null; v.pause(); v.dataset.mIndex = ""; }
+        });
+        if (mYtPlayerA && typeof mYtPlayerA.pauseVideo === 'function') mYtPlayerA.pauseVideo();
+        if (mYtPlayerB && typeof mYtPlayerB.pauseVideo === 'function') mYtPlayerB.pauseVideo();
+    }
+
+    function prevMontageClip() {
+        if (montageStepIndex > 0) {
+            resetAllMontageDecks();
+            montageStepIndex = Math.min(montageStepIndex - 1, montageSteps.length - 1);
+            playMontageStep();
+        }
+    }
+
+    function skipMontageClip() {
+        if (montageStepIndex >= montageSteps.length) return;
+        resetAllMontageDecks();
+        montageStepIndex++;
+        playMontageStep();
+    }
+
+    function restartMontage() {
+        resetAllMontageDecks();
+        montageStepIndex = 0;
+        playMontageStep();
+    }
+
+    function toggleMontageFullScreen() {
+        const st = document.getElementById('montage-stage');
+        if (!document.fullscreenElement) st.requestFullscreen().catch(() => {});
+        else document.exitFullscreen();
+    }
+</script>
+</body>
+</html>
