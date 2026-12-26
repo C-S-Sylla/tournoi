@@ -1273,11 +1273,16 @@
         });
     }
 
-    function previewDraftOption(optIdx) {
+function previewDraftOption(optIdx) {
         const song = currentRoundOptionsCache[optIdx];
         if (!song) return;
 
-        document.getElementById('draft-preview-title').innerText = `${song.title} (${song.type || 'OP'})`;
+        const typeStr = (song.type || "OP").toUpperCase();
+        document.getElementById('draft-preview-title').innerText =
+            song.title.toUpperCase().includes(`(${typeStr})`)
+                ? song.title
+                : `${song.title} (${typeStr})`;
+
         const box = document.getElementById('draft-preview-box');
         if (song.as) {
             box.innerHTML = `<video src="${song.as}" controls autoplay playsinline></video>`;
