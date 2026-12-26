@@ -65,7 +65,20 @@
         .score-big { font-size: 2.8rem; font-weight: 900; color: var(--cyan); margin: 10px 0; }
 
         /* MONTAGE SONG VS SONG */
-        #montage-stage { display: flex; width: 95vw; max-width: 1250px; aspect-ratio: 16 / 9; background: #000; margin: 0 auto; border: 3px solid #334155; border-radius: 10px; overflow: hidden; box-shadow: 0 15px 40px rgba(0,0,0,0.85); position: relative; }
+        #montage-stage {
+            display: flex;
+            width: min(95vw, calc((100vh - 115px) * 16 / 9));
+            max-width: 1250px;
+            aspect-ratio: 16 / 9;
+            background: #000;
+            margin: 0 auto;
+            border: 3px solid #334155;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.85);
+            position: relative;
+        }
+        .duo-avatar-box { width: 100%; height: clamp(62px, 12vh, 95px); border: 2px solid #fff; background: #111; overflow: hidden; }
         .montage-left { flex: 1; position: relative; background: #000; overflow: hidden; }
         .montage-deck { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; border: none; display: none; }
 
@@ -319,8 +332,8 @@
     <div id="montage-stage">
         <div class="montage-left">
             <!-- Double platine AnisongDB -->
-            <video id="m-deck-a" class="montage-deck" playsinline></video>
-            <video id="m-deck-b" class="montage-deck" playsinline></video>
+            <video id="m-deck-a" class="montage-deck" preload="auto" playsinline></video>
+            <video id="m-deck-b" class="montage-deck" preload="auto" playsinline></video>
             <!-- Double platine YouTube -->
             <div id="m-yt-a" class="montage-deck"></div>
             <div id="m-yt-b" class="montage-deck"></div>
@@ -899,6 +912,7 @@
     }
 
     function showSyncWaitingBox(msg) {
+        if (montageStarted) return;
         showScreen('screen-waiting-reveal');
         document.getElementById('async-link-box').style.display = 'none';
         document.getElementById('sync-waiting-box').style.display = 'block';
@@ -1467,15 +1481,16 @@
                 updates.isFinished = true;
                 updates.done = true;
 
+                if (!isAsyncMode) {
+                    showSyncWaitingBox("En attente de l'adversaire...");
+                }
+
                 await db.ref(`draft_rooms/${roomCode}/players/${myRole}`).update(updates);
 
-                // Transitions spécifiques au mode différé
                 if (isAsyncMode && myRole === 'p2') {
                     await db.ref(`draft_rooms/${roomCode}/status`).set("async_waiting_p1_rating");
                 } else if (isAsyncMode && myRole === 'p1') {
                     await db.ref(`draft_rooms/${roomCode}/status`).set("montage");
-                } else {
-                    showSyncWaitingBox("En attente de l'adversaire...");
                 }
                 return;
             }
@@ -1496,35 +1511,26 @@
     // =========================================================================
     async function prepareMontageAssets(songs) {
         const msgEl = document.getElementById('waiting-msg');
-        const asSongs = songs.filter(s => Boolean(s && s.as && s.as.trim()));
-        const hasYt = songs.some(s => Boolean(s && s.yt && s.yt.trim()));
+        // On ne précharge que les "as", et uniquement le premier
+        const firstAs = songs.find(s => Boolean(s && s.as && s.as.trim()));
 
-        for (let i = 0; i < asSongs.length; i++) {
-            const url = asSongs[i].as.trim();
-            if (msgEl) msgEl.innerText = `⏳ Préchargement des vidéos (${i + 1} / ${asSongs.length})...`;
+        if (firstAs) {
+            const url = firstAs.as.trim();
+            if (msgEl) msgEl.innerText = "⏳ Préchargement de la première vidéo...";
             if (!blobCache.has(url)) {
                 const ctrl = new AbortController();
-                const timeout = setTimeout(() => ctrl.abort(), 10000);
+                // Timeout uniquement si le serveur ne répond pas dans les 6s
+                const connectTimeout = setTimeout(() => ctrl.abort(), 6000);
                 try {
                     const resp = await fetch(url, { signal: ctrl.signal });
+                    clearTimeout(connectTimeout); // Le serveur a répondu : on laisse le blob finir !
                     if (resp.ok) {
                         const blob = await resp.blob();
                         blobCache.set(url, URL.createObjectURL(blob));
                     }
                 } catch {
-                    // Lecture directe utilisée
-                } finally {
-                    clearTimeout(timeout);
+                    clearTimeout(connectTimeout);
                 }
-            }
-        }
-
-        if (hasYt && !ytApiLoaded) {
-            if (msgEl) msgEl.innerText = "⏳ Connexion au lecteur YouTube...";
-            let waited = 0;
-            while (!ytApiLoaded && waited < 4000) {
-                await new Promise(r => setTimeout(r, 150));
-                waited += 150;
             }
         }
 
@@ -1534,23 +1540,33 @@
     // =========================================================================
     // 9. MONTAGE FINAL SONG VS SONG (2 PLATINES + FONDU GPU)
     // =========================================================================
+    function showMontageAutoplayOverlay(onClickAction) {
+        if (document.getElementById('montage-autoplay-overlay')) return;
+        const overlay = document.createElement('button');
+        overlay.id = 'montage-autoplay-overlay';
+        overlay.innerText = '▶️ Cliquer pour lancer le Song vs Song';
+        overlay.style.cssText = 'position:absolute; inset:0; margin:auto; width:330px; height:68px; z-index:40; background:#10b981; color:#fff; font-size:1.1rem; border-radius:12px; cursor:pointer; box-shadow:0 10px 30px rgba(0,0,0,0.8);';
+        overlay.onclick = () => {
+            overlay.remove();
+            if (onClickAction) onClickAction();
+            else playMontageStep();
+        };
+        document.querySelector('.montage-left').appendChild(overlay);
+    }
+
     function safePlayMontageVideo(vid) {
         vid.play().catch(() => {
-            if (document.getElementById('montage-autoplay-overlay')) return;
-            const overlay = document.createElement('button');
-            overlay.id = 'montage-autoplay-overlay';
-            overlay.innerText = '▶️ Cliquer pour lancer le Song vs Song';
-            overlay.style.cssText = 'position:absolute; inset:0; margin:auto; width:320px; height:68px; z-index:40; background:#10b981; color:#fff; font-size:1.1rem; border-radius:12px; cursor:pointer;';
-            overlay.onclick = () => {
-                overlay.remove();
-                playMontageStep();
-            };
-            document.querySelector('.montage-left').appendChild(overlay);
+            showMontageAutoplayOverlay(() => playMontageStep());
         });
     }
 
     function initMontageYtPlayers() {
         if (!ytApiLoaded || mYtPlayerA || mYtPlayerB) return;
+
+        ['m-yt-a', 'm-yt-b'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) { el.style.display = 'block'; el.style.opacity = '0'; el.style.zIndex = '1'; }
+        });
 
         const onYtErr = (e) => {
             const isActive = (mIsDeckA && e.target === mYtPlayerA) || (!mIsDeckA && e.target === mYtPlayerB);
@@ -1558,19 +1574,28 @@
             setTimeout(() => skipMontageClip(), 2000);
         };
 
-        const checkBothReady = () => {
-            if (mYtReadyA && mYtReadyB) playMontageStep();
+        const onYtPlayerReady = (which) => {
+            if (which === 'A') mYtReadyA = true;
+            else mYtReadyB = true;
+
+            // Si le duel actuel est sur cette platine YouTube et attendait qu'elle soit prête, on le lance !
+            const step = montageSteps[montageStepIndex];
+            const isThisDeckActive = (which === 'A' && mIsDeckA) || (which === 'B' && !mIsDeckA);
+            const loadedIdx = which === 'A' ? mYtIndexA : mYtIndexB;
+            if (step && step.song && !step.song.as && step.song.yt && isThisDeckActive && loadedIdx !== montageStepIndex) {
+                playMontageStep();
+            }
         };
 
         mYtPlayerA = new YT.Player('m-yt-a', {
             width: '100%', height: '100%',
             playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
-            events: { 'onReady': () => { mYtReadyA = true; checkBothReady(); }, 'onError': onYtErr }
+            events: { 'onReady': () => onYtPlayerReady('A'), 'onError': onYtErr }
         });
         mYtPlayerB = new YT.Player('m-yt-b', {
             width: '100%', height: '100%',
             playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
-            events: { 'onReady': () => { mYtReadyB = true; checkBothReady(); }, 'onError': onYtErr }
+            events: { 'onReady': () => onYtPlayerReady('B'), 'onError': onYtErr }
         });
     }
 
@@ -1652,9 +1677,10 @@
         if (hasYt && !mYtPlayerA && !mYtPlayerB) {
             if (ytApiLoaded) initMontageYtPlayers();
             else pendingYtMontageInit = true;
-        } else {
-            playMontageStep();
         }
+
+        // On lance TOUJOURS playMontageStep() immédiatement (affiche le HUD + lit les "as" tout de suite)
+        playMontageStep();
     }
 
     function updateVsSidebarHUD(step) {
@@ -2002,6 +2028,7 @@
         let hasJumpedRefrain = false;
         let transitionStarted = false;
         let ytRestartLock = false;
+        let ytStuckTicks = 0;
 
         mTimerInterval = setInterval(() => {
             const now = Date.now();
@@ -2011,7 +2038,6 @@
             if (!activeYt || typeof activeYt.getPlayerState !== 'function') return;
             const state = activeYt.getPlayerState();
 
-            if (state === YT.PlayerState.PLAYING) ytRestartLock = false;
             if (state === YT.PlayerState.ENDED && !ytRestartLock) {
                 ytRestartLock = true;
                 activeYt.seekTo(0, true);
@@ -2019,7 +2045,22 @@
             }
 
             if (mPaused || state === YT.PlayerState.PAUSED || (state !== YT.PlayerState.PLAYING && !transitionStarted)) return;
-
+if (state === YT.PlayerState.PLAYING) {
+                ytRestartLock = false;
+                ytStuckTicks = 0;
+                const ov = document.getElementById('montage-autoplay-overlay');
+                if (ov) ov.remove();
+            } else if (!mPaused && state !== YT.PlayerState.BUFFERING) {
+                ytStuckTicks++;
+                // Si YouTube reste bloqué > 2s sans démarrer (autoplay bloqué par le navigateur)
+                if (ytStuckTicks === 40) {
+                    showMontageAutoplayOverlay(() => {
+                        activeYt.unMute();
+                        activeYt.setVolume(100);
+                        activeYt.playVideo();
+                    });
+                }
+            }
             totalElapsed += dt;
             bar.style.width = Math.min((totalElapsed / 17.0) * 100, 100) + '%';
 
