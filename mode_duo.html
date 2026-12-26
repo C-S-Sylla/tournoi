@@ -1156,16 +1156,15 @@
             box.innerHTML = `<video src="${song.as}" controls autoplay playsinline></video>`;
         // Remplace le bloc YouTube dans renderRatingSong() :
 } else if (song.yt) {
-    // Utilise une simple iframe avec paramètres "autoplay" et "rel=0"
-    box.innerHTML = `
-        <iframe 
-            src="https://www.youtube.com/embed/${song.yt.trim()}?autoplay=1&rel=0&controls=0&modestbranding=1" 
-            style="width:100%; height:100%; border:none;" 
-            allow="autoplay; encrypted-media" 
-            allowfullscreen>
-        </iframe>
-    `;
-} else {
+            box.innerHTML = `
+                <iframe 
+                    src="https://www.youtube.com/embed/${song.yt.trim()}?autoplay=1&rel=0&controls=1" 
+                    style="width:100%; height:100%; border:none;" 
+                    allow="autoplay; encrypted-media" 
+                    allowfullscreen>
+                </iframe>
+            `;
+        } else {
             box.innerHTML = `<div style="height:100%; display:flex; align-items:center; justify-content:center; color:#ef4444;">⚠️ Aucun lien</div>`;
         }
 
