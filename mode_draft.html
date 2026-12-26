@@ -69,7 +69,7 @@
         .montage-left { flex: 1; position: relative; background: #000; overflow: hidden; }
         .montage-deck { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; border: none; display: none; }
 
-        .vs-top-banner { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; z-index: 25; pointer-events: none; gap: 10px; }
+        .vs-top-banner { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; z-index: 25; pointer-events: none; gap: 10px; flex-wrap: wrap; }
         .vs-pill { background: rgba(0, 0, 0, 0.86); border: 2px solid #fff; padding: 7px 14px; border-radius: 8px; font-weight: 900; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.5px; }
         .vs-winner-pill { background: rgba(16, 185, 129, 0.95); color: #000; border: 2px solid #fff; padding: 7px 14px; border-radius: 8px; font-weight: 900; font-size: 0.95rem; display: none; }
 
@@ -151,7 +151,7 @@
         <div class="box" style="display:flex; flex-direction:column; justify-content:space-between;">
             <div>
                 <h2 style="margin-top:0; color:#38bdf8;">🔗 Rejoindre un Draft</h2>
-                <p style="color:#94a3b8;">Rejoins le salon Mega Draft en attente pour affronter l'Hôte !</p>
+                <p style="color:#94a3b8;">Rejoins le salon Mega Draft en attente pour affronter l'Hôte en direct !</p>
                 <div id="join-status-msg" style="color:#f87171; font-weight:bold; min-height:24px; margin:15px 0;"></div>
             </div>
             <button onclick="quickJoinDraftRoom()" style="width:100%; padding:14px; font-size:1.1rem;">👋 Rejoindre</button>
@@ -188,6 +188,9 @@
         <div style="margin-top:25px; display:flex; flex-direction:column; align-items:center; gap:12px;">
             <button id="host-start-btn" onclick="hostStartDraft()" disabled style="width:100%; max-width:400px; background:var(--green); font-size:1.2rem;">
                 En attente du Joueur 2... ⏳
+            </button>
+            <button id="host-async-btn" onclick="startAsyncDraftHost()" style="width:100%; max-width:400px; background:#f59e0b; color:#000; font-size:1.05rem;">
+                🕒 Jouer en différé (Envoyer un lien)
             </button>
             <button onclick="leaveDraftLobby()" style="background:#ef4444; padding:10px 20px; font-size:0.9rem;">
                 ❌ Annuler / Quitter le salon
@@ -273,13 +276,25 @@
 </div>
 
 <!-- ========================================================= -->
-<!-- ÉCRAN 5 : ATTENTE & PRÉCHARGEMENT MONTAGE                 -->
+<!-- ÉCRAN 5 : ATTENTE / PARTAGE DES LIENS EN DIFFÉRÉ          -->
 <!-- ========================================================= -->
 <div id="screen-waiting-reveal" class="screen">
-    <div class="box" style="text-align:center; padding:50px 20px;">
-        <h1 style="color:#38bdf8;">🔒 Tes notes sont enregistrées !</h1>
-        <p style="font-size:1.2rem; color:#e2e8f0;" id="waiting-msg">En attente de l'adversaire...</p>
-        <p style="color:#94a3b8;">La vidéo Song vs Song démarrera automatiquement dès que vous aurez tous les deux fini et chargé les extraits !</p>
+    <div class="box" style="text-align:center; padding:45px 20px;">
+        <div id="sync-waiting-box">
+            <h1 style="color:#38bdf8;">🔒 Tes notes sont enregistrées !</h1>
+            <p style="font-size:1.2rem; color:#e2e8f0;" id="waiting-msg">En attente de l'adversaire...</p>
+            <p style="color:#94a3b8;">La vidéo Song vs Song démarrera automatiquement dès que vous aurez tous les deux fini et chargé les extraits !</p>
+        </div>
+
+        <div id="async-link-box" style="display:none; max-width:560px; margin:0 auto;">
+            <h1 id="async-link-title" style="color:#38bdf8; margin-top:0;">🎉 Étape terminée !</h1>
+            <p id="async-link-desc" style="color:#10b981; font-weight:bold; font-size:1.15rem;"></p>
+            <input type="text" id="async-link-input" readonly style="text-align:center; font-size:0.95rem; margin:14px 0; background:#0f172a; color:#38bdf8; border:2px solid #38bdf8;">
+            <button id="btn-copy-async-link" onclick="copyCurrentAsyncLink()" style="background:#10b981; width:100%; padding:14px; font-size:1.1rem;">
+                📋 Copier le lien
+            </button>
+            <p id="async-link-hint" style="color:#94a3b8; font-size:0.88rem; margin-top:14px; margin-bottom:0;"></p>
+        </div>
     </div>
 </div>
 
@@ -290,6 +305,9 @@
     <div class="top-header">
         <h2 style="margin:0; color:#10b981;">⚔️ RÉVÉLATION — SONG VS SONG</h2>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button id="btn-share-final-draft" onclick="copyDraftFinalLink()" style="background:#10b981; display:none;">
+                🔗 Copier le lien final pour le Joueur 2
+            </button>
             <button onclick="prevMontageClip()" style="background:#475569;">⏮️</button>
             <button id="m-pause-btn" onclick="toggleMontagePause()" style="background:#3b82f6;">⏸️ Pause</button>
             <button onclick="skipMontageClip()" style="background:#6366f1;">⏭️</button>
@@ -383,6 +401,7 @@
     let roomCode = null;
     let myRole = null; // 'p1' | 'p2'
     let currentRoomData = null;
+    let isAsyncMode = false;
 
     // État Draft
     let lastRenderedDraftRound = -1;
@@ -455,11 +474,134 @@
     }
 
     // =========================================================================
+    // 0. GESTION DES LIENS EN DIFFÉRÉ AU CHARGEMENT DE LA PAGE
+    // =========================================================================
+    window.onload = async () => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const joinAsyncCode = urlParams.get('join_draft_async');
+        const rateAsyncCode = urlParams.get('rate_draft_async');
+        const viewFinalCode = urlParams.get('view_draft_final');
+
+        // CAS 1 : LIEN FINAL (REGARDER LE SONG VS SONG)
+        if (viewFinalCode) {
+            roomCode = viewFinalCode;
+            isAsyncMode = true;
+            try {
+                const snap = await db.ref(`draft_rooms/${roomCode}`).get();
+                if (!snap.exists()) {
+                    alert("⚠️ Partie introuvable !");
+                    return window.location.href = 'mode_draft.html';
+                }
+                const room = snap.val();
+                montageStarted = true;
+                prepareAndLaunchSongVsSong(room);
+            } catch (err) {
+                alert("Erreur Firebase : " + err.message);
+            }
+            return;
+        }
+
+        // CAS 2 : LE JOUEUR 1 OUVRE LE LIEN #2 POUR NOTER L'ÉQUIPE DU JOUEUR 2
+        if (rateAsyncCode) {
+            roomCode = rateAsyncCode;
+            myRole = 'p1';
+            isAsyncMode = true;
+            resetLocalSessionFlags();
+
+            try {
+                const snap = await db.ref(`draft_rooms/${roomCode}`).get();
+                if (!snap.exists()) {
+                    alert("⚠️ Salon inexistant !");
+                    return window.location.href = 'mode_draft.html';
+                }
+                const room = snap.val();
+                if (!room.p2Team || !room.p2Team.length) {
+                    alert("⚠️ Le Joueur 2 n'a pas encore terminé son draft !");
+                    return;
+                }
+                currentRoomData = room;
+                songsToRate = room.p2Team;
+                rateIndex = 0;
+                myScores = {};
+                myFinished = false;
+
+                showScreen('screen-rating');
+                renderRatingSong();
+                listenToDraftRoom();
+            } catch (err) {
+                alert("Erreur Firebase : " + err.message);
+            }
+            return;
+        }
+
+        // CAS 3 : LE JOUEUR 2 OUVRE LE LIEN #1 POUR DRAFTER PUIS NOTER L'ÉQUIPE DE J1
+        if (joinAsyncCode) {
+            roomCode = joinAsyncCode;
+            myRole = 'p2';
+            isAsyncMode = true;
+            resetLocalSessionFlags();
+
+            try {
+                const snap = await db.ref(`draft_rooms/${roomCode}`).get();
+                if (!snap.exists()) {
+                    alert("⚠️ Salon inexistant !");
+                    return window.location.href = 'mode_draft.html';
+                }
+                const room = snap.val();
+                if (!room.p1Team || !room.p1Team.length) {
+                    alert("⚠️ Le Joueur 1 n'a pas encore terminé son draft !");
+                    return;
+                }
+
+                const myName = localStorage.getItem('duoMyName') || prompt("Entre ton pseudo :") || "JOUEUR 2";
+                localStorage.setItem('duoMyName', myName);
+
+                // Exclut toute la team de J1 + priorise les musiques jamais vues
+                const p1PickedIds = new Set(room.p1Team.map(s => s.id));
+                const shownSet = new Set(room.shownIds || []);
+                const firstP2Opts = dealSinglePlayerOptions(room.pool || [], shownSet, p1PickedIds);
+                const updatedShown = [...shownSet, ...firstP2Opts.map(s => s.id)];
+
+                await db.ref(`draft_rooms/${roomCode}/players/p2`).update({
+                    name: myName,
+                    avatar: myAvatarData,
+                    pickRound: 0,
+                    picks: {},
+                    progress: 0,
+                    done: false,
+                    isFinished: false,
+                    scores: {}
+                });
+
+                await db.ref(`draft_rooms/${roomCode}`).update({
+                    status: "async_p2_draft",
+                    isAsync: true,
+                    asyncP2Round: 0,
+                    shownIds: updatedShown,
+                    [`p2AsyncRounds/0`]: firstP2Opts
+                });
+
+                listenToDraftRoom();
+            } catch (err) {
+                alert("Erreur Firebase : " + err.message);
+            }
+            return;
+        }
+    };
+
+    // =========================================================================
     // 1. INITIALISATION PROFIL + CHARGEMENT JSON
     // =========================================================================
     (async function initSetupUI() {
         const savedName = localStorage.getItem('duoMyName');
         if (savedName) document.getElementById('my-name').value = savedName;
+
+        const savedRounds = localStorage.getItem('draftRounds');
+        const roundSelect = document.getElementById('draft-rounds');
+        if (savedRounds && roundSelect?.querySelector(`option[value="${savedRounds}"]`)) {
+            roundSelect.value = savedRounds;
+        }
+
         document.getElementById('my-avatar-preview').src = myAvatarData;
         document.getElementById('lobby-p2-img').src = WAITING_AVATAR;
 
@@ -483,7 +625,6 @@
             if (e.dataTransfer.files?.[0]) handleJsonFile(e.dataTransfer.files[0]);
         });
 
-        // Chargement auto du JSON depuis localStorage / saison courante
         const statusEl = document.getElementById('json-status-text');
         const localPool = JSON.parse(localStorage.getItem('duoCandidates') || "[]");
         if (localPool.length > 0) {
@@ -548,7 +689,7 @@
     }
 
     // =========================================================================
-    // 2. LOGIQUE DU TIRAGE DES 3 PROPOSITIONS PAR JOUEUR
+    // 2. TIRAGE DES 3 PROPOSITIONS (SIMULTANÉ & DIFFÉRÉ)
     // =========================================================================
     function shuffleArray(arr) {
         const copy = [...arr];
@@ -559,9 +700,6 @@
         return copy;
     }
 
-    // Tire 6 musiques distinctes pour le round (3 pour P1, 3 différentes pour P2)
-    // - Ne repropose JAMAIS une musique déjà choisie dans l'équipe de P1 ou P2
-    // - Priorise les musiques jamais encore apparues dans les rounds précédents
     function dealRoundOptions(pool, shownIdsSet, pickedIdsSet) {
         const fresh = shuffleArray(pool.filter(s => !pickedIdsSet.has(s.id) && !shownIdsSet.has(s.id)));
         const fallback = shuffleArray(pool.filter(s => !pickedIdsSet.has(s.id) && shownIdsSet.has(s.id)));
@@ -573,14 +711,23 @@
         }
 
         const six = combined.slice(0, 6);
-        return {
-            p1Options: six.slice(0, 3),
-            p2Options: six.slice(3, 6)
-        };
+        return { p1Options: six.slice(0, 3), p2Options: six.slice(3, 6) };
+    }
+
+    function dealSinglePlayerOptions(pool, shownIdsSet, excludedIdsSet) {
+        const fresh = shuffleArray(pool.filter(s => !excludedIdsSet.has(s.id) && !shownIdsSet.has(s.id)));
+        const fallback = shuffleArray(pool.filter(s => !excludedIdsSet.has(s.id) && shownIdsSet.has(s.id)));
+
+        const combined = [...fresh];
+        for (const item of fallback) {
+            if (combined.length >= 3) break;
+            if (!combined.some(x => x.id === item.id)) combined.push(item);
+        }
+        return combined.slice(0, 3);
     }
 
     // =========================================================================
-    // 3. CRÉER OU REJOINDRE UN SALON DRAFT
+    // 3. CRÉER / REJOINDRE / LANCER EN DIFFÉRÉ
     // =========================================================================
     function resetLocalSessionFlags() {
         lastRenderedDraftRound = -1;
@@ -599,11 +746,11 @@
     }
 
     async function createDraftRoom() {
+        isAsyncMode = false;
         const rounds = parseInt(document.getElementById('draft-rounds').value, 10) || 10;
         if (loadedPoolSongs.length === 0) {
             return alert("⚠️ Charge d'abord un fichier JSON contenant tes musiques !");
         }
-        // Il faut au minimum 6 musiques pour le 1er tour et au moins 2*rounds musiques pour que chaque équipe ait N musiques uniques
         const minNeeded = Math.max(6, rounds * 2);
         if (loadedPoolSongs.length < minNeeded) {
             return alert(`⚠️ Ton JSON contient ${loadedPoolSongs.length} musiques, il en faut au minimum ${minNeeded} pour faire un Mega Draft en ${rounds} tours !`);
@@ -622,14 +769,13 @@
         try {
             await db.ref(`draft_rooms/${roomCode}`).set({
                 status: "waiting",
+                isAsync: false,
                 createdAt: Date.now(),
                 totalRounds: rounds,
                 currentRound: 0,
                 pool: loadedPoolSongs,
                 shownIds: shownIds,
-                rounds: {
-                    0: firstRound
-                },
+                rounds: { 0: firstRound },
                 players: {
                     p1: { name: myName, avatar: myAvatarData, pickRound: 0, picks: {}, progress: 0, done: false, scores: {} }
                 }
@@ -644,6 +790,7 @@
     }
 
     async function quickJoinDraftRoom() {
+        isAsyncMode = false;
         resetLocalSessionFlags();
         const msgEl = document.getElementById('join-status-msg');
         msgEl.style.color = "#38bdf8";
@@ -661,7 +808,7 @@
             const waitingKeys = Object.keys(rooms)
                 .filter(k => {
                     const r = rooms[k];
-                    if (!r || r.status !== "waiting" || !r.players || !r.players.p1 || r.players.p2) return false;
+                    if (!r || r.status !== "waiting" || r.isAsync || !r.players || !r.players.p1 || r.players.p2) return false;
                     if (now - (r.createdAt || 0) > MAX_AGE) {
                         db.ref(`draft_rooms/${k}`).remove();
                         return false;
@@ -716,12 +863,76 @@
 
     function hostStartDraft() {
         if (myRole !== 'p1' || !roomCode) return;
+        isAsyncMode = false;
         db.ref(`draft_rooms/${roomCode}`).onDisconnect().cancel();
         db.ref(`draft_rooms/${roomCode}/status`).set("drafting");
     }
 
+    // L'HÔTE LANCE EN DIFFÉRÉ SANS ATTENDRE J2
+    async function startAsyncDraftHost() {
+        if (myRole !== 'p1' || !roomCode) return;
+        isAsyncMode = true;
+        db.ref(`draft_rooms/${roomCode}`).onDisconnect().cancel();
+
+        const round0Opts = currentRoomData?.rounds?.[0]?.p1Options || dealSinglePlayerOptions(loadedPoolSongs, new Set(), new Set());
+        await db.ref(`draft_rooms/${roomCode}`).update({
+            isAsync: true,
+            status: "async_p1_draft",
+            asyncP1Round: 0,
+            [`p1AsyncRounds/0`]: round0Opts
+        });
+    }
+
     // =========================================================================
-    // 4. SYNCHRONISATION TEMPS RÉEL FIREBASE
+    // 4. GESTION DES BOÎTES DE LIENS DIFFÉRÉS
+    // =========================================================================
+    function showAsyncLinkBox({ title, desc, link, buttonText, hint }) {
+        showScreen('screen-waiting-reveal');
+        document.getElementById('sync-waiting-box').style.display = 'none';
+        document.getElementById('async-link-box').style.display = 'block';
+
+        document.getElementById('async-link-title').innerText = title;
+        document.getElementById('async-link-desc').innerText = desc;
+        document.getElementById('async-link-input').value = link;
+        document.getElementById('btn-copy-async-link').innerText = buttonText;
+        document.getElementById('async-link-hint').innerText = hint;
+    }
+
+    function showSyncWaitingBox(msg) {
+        showScreen('screen-waiting-reveal');
+        document.getElementById('async-link-box').style.display = 'none';
+        document.getElementById('sync-waiting-box').style.display = 'block';
+        document.getElementById('waiting-msg').innerText = msg;
+    }
+
+    function copyCurrentAsyncLink() {
+        const link = document.getElementById('async-link-input').value;
+        const btn = document.getElementById('btn-copy-async-link');
+        const oldText = btn.innerText;
+        navigator.clipboard.writeText(link).then(() => {
+            btn.innerText = "✅ Lien copié !";
+            setTimeout(() => { btn.innerText = oldText; }, 3000);
+        }).catch(() => {
+            prompt("Copie ce lien :", link);
+        });
+    }
+
+    function copyDraftFinalLink() {
+        const baseUrl = window.location.href.split('?')[0];
+        const finalLink = `${baseUrl}?view_draft_final=${roomCode}`;
+        const btn = document.getElementById('btn-share-final-draft');
+        navigator.clipboard.writeText(finalLink).then(() => {
+            if (btn) {
+                btn.innerText = "✅ Lien final copié ! Envoie-le au Joueur 2";
+                setTimeout(() => { btn.innerText = "🔗 Copier le lien final pour le Joueur 2"; }, 3000);
+            }
+        }).catch(() => {
+            prompt("Envoie ce lien final au Joueur 2 :", finalLink);
+        });
+    }
+
+    // =========================================================================
+    // 5. SYNCHRONISATION TEMPS RÉEL FIREBASE
     // =========================================================================
     function listenToDraftRoom() {
         db.ref(`draft_rooms/${roomCode}`).on('value', async (snapshot) => {
@@ -735,6 +946,8 @@
             }
 
             currentRoomData = room;
+            if (room.isAsync) isAsyncMode = true;
+
             if (montageStarted) {
                 showScreen('screen-montage');
                 return;
@@ -744,6 +957,7 @@
             const p1 = room.players?.p1;
             const p2 = room.players?.p2;
             const other = myRole === 'p1' ? p2 : p1;
+            const baseUrl = window.location.href.split('?')[0];
 
             // --- LOBBY ---
             document.getElementById('lobby-info').innerText = `${totalRounds} tours (${totalRounds} vs ${totalRounds}) — ${room.pool?.length || 0} musiques dans le JSON`;
@@ -762,15 +976,107 @@
             }
 
             const startBtn = document.getElementById('host-start-btn');
+            const asyncBtn = document.getElementById('host-async-btn');
             if (myRole === 'p1') {
                 startBtn.style.display = 'inline-block';
                 startBtn.disabled = !(p1 && p2);
                 startBtn.innerText = (p1 && p2) ? "⚔️ Lancer le Mega Draft !" : "En attente du Joueur 2... ⏳";
+                asyncBtn.style.display = p2 ? 'none' : 'inline-block';
             } else {
                 startBtn.style.display = 'none';
+                asyncBtn.style.display = 'none';
             }
 
-            // === ÉTAT 1 : "drafting" ===
+            // =================================================================
+            // BRANCHE MODE DIFFÉRÉ (ASYNC)
+            // =================================================================
+            if (room.status === "async_p1_draft" && myRole === 'p1') {
+                showScreen('screen-draft');
+                const roundIdx = room.asyncP1Round || 0;
+                const opts = room.p1AsyncRounds?.[roundIdx] || [];
+                document.getElementById('draft-round-title').innerText = `⚔️ MEGA DRAFT (Différé) — Tour ${roundIdx + 1} / ${totalRounds}`;
+                const oppEl = document.getElementById('draft-opponent-status');
+                oppEl.innerText = `🕒 Mode différé — À ton tour de drafter`;
+                oppEl.style.color = "#f59e0b";
+                oppEl.style.borderColor = "#f59e0b";
+
+                if (lastRenderedDraftRound !== roundIdx) {
+                    lastRenderedDraftRound = roundIdx;
+                    renderDraftOptionsList(roundIdx, opts, p1?.picks?.[roundIdx]);
+                }
+                renderMyDraftTeam(p1?.picks, totalRounds);
+                return;
+            }
+
+            if (room.status === "async_waiting_p2" && myRole === 'p1') {
+                showAsyncLinkBox({
+                    title: "🛡️ Ton équipe est prête !",
+                    desc: "✉️ Envoie ce lien au Joueur 2 pour qu'il fasse son Draft et note ton équipe :",
+                    link: `${baseUrl}?join_draft_async=${roomCode}`,
+                    buttonText: "📋 Copier le lien pour le Joueur 2",
+                    hint: "Dès qu'il aura fini, il t'enverra le lien pour noter son équipe à ton tour (ou cette page avancera toute seule si tu la laisses ouverte)."
+                });
+                return;
+            }
+
+            if (room.status === "async_p2_draft" && myRole === 'p2') {
+                showScreen('screen-draft');
+                const roundIdx = room.asyncP2Round || 0;
+                const opts = room.p2AsyncRounds?.[roundIdx] || [];
+                document.getElementById('draft-round-title').innerText = `⚔️ MEGA DRAFT (Différé) — Tour ${roundIdx + 1} / ${totalRounds}`;
+                const oppEl = document.getElementById('draft-opponent-status');
+                oppEl.innerText = `✅ ${p1?.name || 'J1'} a fini son draft`;
+                oppEl.style.color = "#10b981";
+                oppEl.style.borderColor = "#10b981";
+
+                if (lastRenderedDraftRound !== roundIdx) {
+                    lastRenderedDraftRound = roundIdx;
+                    renderDraftOptionsList(roundIdx, opts, p2?.picks?.[roundIdx]);
+                }
+                renderMyDraftTeam(p2?.picks, totalRounds);
+                return;
+            }
+
+            if (room.status === "async_p2_rating" && myRole === 'p2') {
+                songsToRate = room.p1Team || [];
+                document.getElementById('opponent-rate-status').innerText =
+                    `🔒 Mode différé | ${p1?.name || 'J1'} attend tes notes`;
+                if (!myFinished && !document.getElementById('screen-rating').classList.contains('active')) {
+                    rateIndex = 0;
+                    myScores = {};
+                    showScreen('screen-rating');
+                    renderRatingSong();
+                }
+                return;
+            }
+
+            if (room.status === "async_waiting_p1_rating") {
+                if (myRole === 'p2') {
+                    showAsyncLinkBox({
+                        title: "🔒 Tes notes sont enregistrées !",
+                        desc: `✉️ Envoie maintenant ce lien à ${p1?.name || 'Joueur 1'} pour qu'il note ton équipe :`,
+                        link: `${baseUrl}?rate_draft_async=${roomCode}`,
+                        buttonText: "📋 Copier le lien pour le Joueur 1",
+                        hint: "Dès que le Joueur 1 aura fini de noter tes choix, il pourra voir la vidéo Song vs Song et t'envoyer le lien final (ou elle démarrera ici si tu laisses l'onglet ouvert)."
+                    });
+                } else if (myRole === 'p1') {
+                    // Si l'hôte avait gardé son onglet ouvert, il passe directement à la notation de p2Team !
+                    songsToRate = room.p2Team || [];
+                    document.getElementById('opponent-rate-status').innerText =
+                        `🔒 ${p2?.name || 'J2'} a déjà fini ! À toi de noter son équipe`;
+                    if (!myFinished && !document.getElementById('screen-rating').classList.contains('active')) {
+                        rateIndex = 0;
+                        myScores = {};
+                        showScreen('screen-rating');
+                        renderRatingSong();
+                    }
+                }
+                return;
+            }
+
+            // =================================================================
+            // BRANCHE MODE SIMULTANÉ (TEMPS RÉEL)
+            // =================================================================
             if (room.status === "drafting") {
                 db.ref(`draft_rooms/${roomCode}`).onDisconnect().cancel();
                 db.ref(`draft_rooms/${roomCode}/players/p2`).onDisconnect().cancel();
@@ -794,15 +1100,14 @@
                     oppEl.style.borderColor = "#475569";
                 }
 
-                // Rendu des 3 propositions du round (ou verrouillé si déjà choisi)
                 if (roundData && (lastRenderedDraftRound !== roundIdx || Boolean(myPick))) {
                     lastRenderedDraftRound = roundIdx;
-                    renderDraftRound(roundIdx, totalRounds, roundData, myPick);
+                    const opts = (myRole === 'p1' ? roundData.p1Options : roundData.p2Options) || [];
+                    renderDraftOptionsList(roundIdx, opts, myPick);
                 }
 
                 renderMyDraftTeam(myRole === 'p1' ? p1?.picks : p2?.picks, totalRounds);
 
-                // Quand les deux joueurs ont choisi pour ce round -> l'hôte passe au round suivant ou à la notation
                 if (myRole === 'p1' && p1?.picks?.[roundIdx] && p2?.picks?.[roundIdx]) {
                     const nextIdx = roundIdx + 1;
                     if (nextIdx < totalRounds) {
@@ -840,9 +1145,7 @@
                 }
             }
 
-            // === ÉTAT 2 : "rating" (Chaque joueur note les choix de l'autre) ===
             else if (room.status === "rating") {
-                // P1 note p2Team, P2 note p1Team
                 const targetTeam = (myRole === 'p1' ? room.p2Team : room.p1Team) || [];
                 songsToRate = targetTeam;
 
@@ -865,14 +1168,12 @@
                         renderRatingSong();
                     }
                 } else if (!isPreparingMontage) {
-                    showScreen('screen-waiting-reveal');
-                    const msgEl = document.getElementById('waiting-msg');
-                    if (msgEl && other) {
-                        const currentQ = Math.min(otherProg + 1, total);
-                        msgEl.innerText = otherFinished
-                            ? `✅ ${other.name} a aussi terminé ! Préparation du Song vs Song...`
-                            : `En attente de ${other.name}... (${other.name} note ton choix ${currentQ} / ${total})`;
-                    }
+                    const currentQ = Math.min(otherProg + 1, total);
+                    showSyncWaitingBox(
+                        otherFinished
+                            ? `✅ ${other?.name || 'Adversaire'} a aussi terminé ! Préparation du Song vs Song...`
+                            : `En attente de ${other?.name || 'Adversaire'}... (${other?.name || 'Adversaire'} note ton choix ${currentQ} / ${total})`
+                    );
                 }
 
                 if (myRole === 'p1' && p1Finished && p2Finished && !sentPreparing) {
@@ -881,18 +1182,16 @@
                 }
             }
 
-            // === ÉTAT 3 : "preparing_montage" ===
             else if (room.status === "preparing_montage") {
                 myFinished = true;
-                showScreen('screen-waiting-reveal');
-
                 const iAmReady = myRole === 'p1' ? Boolean(p1?.montageReady) : Boolean(p2?.montageReady);
                 const otherReady = myRole === 'p1' ? Boolean(p2?.montageReady) : Boolean(p1?.montageReady);
 
-                if (iAmReady && !otherReady) {
-                    document.getElementById('waiting-msg').innerText =
-                        `✅ Tes vidéos sont prêtes ! En attente que ${other?.name || "l'autre joueur"} finisse de charger...`;
-                }
+                showSyncWaitingBox(
+                    (iAmReady && !otherReady)
+                        ? `✅ Tes vidéos sont prêtes ! En attente que ${other?.name || "l'autre joueur"} finisse de charger...`
+                        : "⏳ Préparation du montage Song vs Song..."
+                );
 
                 if (!isPreparingMontage) {
                     isPreparingMontage = true;
@@ -906,27 +1205,27 @@
                 }
             }
 
-            // === ÉTAT 4 : "montage" (Vidéo Song vs Song) ===
             else if (room.status === "montage") {
                 myFinished = true;
                 montageStarted = true;
-                showScreen('screen-montage');
                 prepareAndLaunchSongVsSong(room);
             }
         });
     }
 
     // =========================================================================
-    // 5. PHASE DRAFT : AFFICHAGE DES 3 CARTES & SÉLECTION
+    // 6. PHASE DRAFT : AFFICHAGE DES 3 CARTES & SÉLECTION
     // =========================================================================
-    function renderDraftRound(roundIdx, totalRounds, roundData, myPick) {
-        const myOptions = (myRole === 'p1' ? roundData.p1Options : roundData.p2Options) || [];
+    let currentRoundOptionsCache = [];
+
+    function renderDraftOptionsList(roundIdx, myOptions, myPick) {
+        currentRoundOptionsCache = myOptions || [];
         const grid = document.getElementById('draft-choices-grid');
         grid.innerHTML = "";
 
         if (myPick) {
             document.getElementById('draft-lock-msg').innerHTML =
-                `<span style="color:#10b981; font-weight:bold;">✅ Tu as choisi : ${myPick.title} — En attente du choix de l'adversaire...</span>`;
+                `<span style="color:#10b981; font-weight:bold;">✅ Tu as choisi : ${myPick.title} — En attente de l'adversaire...</span>`;
         } else {
             document.getElementById('draft-preview-box').innerHTML =
                 `<div style="height:100%; display:flex; align-items:center; justify-content:center; color:#64748b; padding:12px; text-align:center;">Clique sur "🎧 Écouter" pour prévisualiser</div>`;
@@ -934,7 +1233,7 @@
             document.getElementById('draft-lock-msg').innerText = "L'adversaire a ses propres 3 propositions (différentes des tiennes).";
         }
 
-        myOptions.forEach((song, optIdx) => {
+        currentRoundOptionsCache.forEach((song, optIdx) => {
             const isPicked = Boolean(myPick && myPick.id === song.id);
             const isDimmed = Boolean(myPick && !isPicked);
             const thumb = getThumb(song);
@@ -949,7 +1248,7 @@
                         <div class="draft-card-title">${song.title}</div>
                     </div>
                     <div class="draft-card-actions">
-                        <button onclick="previewDraftOption(${roundIdx}, ${optIdx})" style="background:#334155;">🎧 Écouter</button>
+                        <button onclick="previewDraftOption(${optIdx})" style="background:#334155;">🎧 Écouter</button>
                         <button onclick="pickDraftOption(${roundIdx}, ${optIdx})" ${myPick ? 'disabled' : ''} style="background:${isPicked ? '#10b981' : 'var(--accent)'};">
                             ${isPicked ? '✓ Choisi' : '✅ Choisir'}
                         </button>
@@ -960,10 +1259,8 @@
         });
     }
 
-    function previewDraftOption(roundIdx, optIdx) {
-        const roundData = currentRoomData?.rounds?.[roundIdx];
-        const myOptions = (myRole === 'p1' ? roundData?.p1Options : roundData?.p2Options) || [];
-        const song = myOptions[optIdx];
+    function previewDraftOption(optIdx) {
+        const song = currentRoundOptionsCache[optIdx];
         if (!song) return;
 
         document.getElementById('draft-preview-title').innerText = `${song.title} (${song.type || 'OP'})`;
@@ -979,14 +1276,69 @@
 
     async function pickDraftOption(roundIdx, optIdx) {
         if (isSubmittingPick || !roomCode || !myRole) return;
-        const roundData = currentRoomData?.rounds?.[roundIdx];
-        const myOptions = (myRole === 'p1' ? roundData?.p1Options : roundData?.p2Options) || [];
-        const song = myOptions[optIdx];
+        const song = currentRoundOptionsCache[optIdx];
         if (!song) return;
 
         isSubmittingPick = true;
         try {
             document.getElementById('draft-preview-box').innerHTML = "";
+
+            const room = currentRoomData;
+            const totalRounds = room.totalRounds || 10;
+
+            // --- MODE DIFFÉRÉ : J1 OU J2 AVANCE SANS ATTENDRE L'AUTRE ---
+            if (room.status === "async_p1_draft" && myRole === 'p1') {
+                const updatedPicks = { ...(room.players?.p1?.picks || {}), [roundIdx]: song };
+                const updates = {
+                    [`players/p1/picks/${roundIdx}`]: song,
+                    [`players/p1/pickRound`]: roundIdx + 1
+                };
+
+                if (roundIdx + 1 < totalRounds) {
+                    const pickedIds = new Set(Object.values(updatedPicks).map(s => s.id));
+                    const shownSet = new Set(room.shownIds || []);
+                    const nextOpts = dealSinglePlayerOptions(room.pool || [], shownSet, pickedIds);
+                    updates.asyncP1Round = roundIdx + 1;
+                    updates.shownIds = [...shownSet, ...nextOpts.map(s => s.id)];
+                    updates[`p1AsyncRounds/${roundIdx + 1}`] = nextOpts;
+                } else {
+                    const p1Team = [];
+                    for (let i = 0; i < totalRounds; i++) p1Team.push(updatedPicks[i]);
+                    updates.p1Team = p1Team;
+                    updates.status = "async_waiting_p2";
+                }
+                await db.ref(`draft_rooms/${roomCode}`).update(updates);
+                return;
+            }
+
+            if (room.status === "async_p2_draft" && myRole === 'p2') {
+                const updatedPicks = { ...(room.players?.p2?.picks || {}), [roundIdx]: song };
+                const updates = {
+                    [`players/p2/picks/${roundIdx}`]: song,
+                    [`players/p2/pickRound`]: roundIdx + 1
+                };
+
+                if (roundIdx + 1 < totalRounds) {
+                    const excludedIds = new Set([
+                        ...(room.p1Team || []).map(s => s.id),
+                        ...Object.values(updatedPicks).map(s => s.id)
+                    ]);
+                    const shownSet = new Set(room.shownIds || []);
+                    const nextOpts = dealSinglePlayerOptions(room.pool || [], shownSet, excludedIds);
+                    updates.asyncP2Round = roundIdx + 1;
+                    updates.shownIds = [...shownSet, ...nextOpts.map(s => s.id)];
+                    updates[`p2AsyncRounds/${roundIdx + 1}`] = nextOpts;
+                } else {
+                    const p2Team = [];
+                    for (let i = 0; i < totalRounds; i++) p2Team.push(updatedPicks[i]);
+                    updates.p2Team = p2Team;
+                    updates.status = "async_p2_rating";
+                }
+                await db.ref(`draft_rooms/${roomCode}`).update(updates);
+                return;
+            }
+
+            // --- MODE SIMULTANÉ ---
             await db.ref(`draft_rooms/${roomCode}/players/${myRole}`).update({
                 [`picks/${roundIdx}`]: song,
                 pickRound: roundIdx + 1
@@ -1028,7 +1380,7 @@
     }
 
     // =========================================================================
-    // 6. PHASE DE NOTATION DES CHOIX DE L'ADVERSAIRE
+    // 7. PHASE DE NOTATION DES CHOIX DE L'ADVERSAIRE
     // =========================================================================
     function renderRatingSong() {
         const song = songsToRate[rateIndex];
@@ -1112,16 +1464,25 @@
                 myFinished = true;
                 rateIndex = songsToRate.length;
                 document.getElementById('rate-player-box').innerHTML = "";
-                showScreen('screen-waiting-reveal');
                 updates.isFinished = true;
                 updates.done = true;
+
+                await db.ref(`draft_rooms/${roomCode}/players/${myRole}`).update(updates);
+
+                // Transitions spécifiques au mode différé
+                if (isAsyncMode && myRole === 'p2') {
+                    await db.ref(`draft_rooms/${roomCode}/status`).set("async_waiting_p1_rating");
+                } else if (isAsyncMode && myRole === 'p1') {
+                    await db.ref(`draft_rooms/${roomCode}/status`).set("montage");
+                } else {
+                    showSyncWaitingBox("En attente de l'adversaire...");
+                }
+                return;
             }
 
             await db.ref(`draft_rooms/${roomCode}/players/${myRole}`).update(updates);
-            if (!isLast) {
-                rateIndex = idx + 1;
-                renderRatingSong();
-            }
+            rateIndex = idx + 1;
+            renderRatingSong();
         } catch (err) {
             alert("Erreur Firebase : " + err.message);
         } finally {
@@ -1131,7 +1492,7 @@
     }
 
     // =========================================================================
-    // 7. PRÉCHARGEMENT MUTUEL AVANT LE SONG VS SONG
+    // 8. PRÉCHARGEMENT MUTUEL (MODE SIMULTANÉ)
     // =========================================================================
     async function prepareMontageAssets(songs) {
         const msgEl = document.getElementById('waiting-msg');
@@ -1151,7 +1512,7 @@
                         blobCache.set(url, URL.createObjectURL(blob));
                     }
                 } catch {
-                    // Lecture directe utilisée si timeout/CORS
+                    // Lecture directe utilisée
                 } finally {
                     clearTimeout(timeout);
                 }
@@ -1171,8 +1532,23 @@
     }
 
     // =========================================================================
-    // 8. MONTAGE FINAL SONG VS SONG (2 PLATINES + FONDU GPU)
+    // 9. MONTAGE FINAL SONG VS SONG (2 PLATINES + FONDU GPU)
     // =========================================================================
+    function safePlayMontageVideo(vid) {
+        vid.play().catch(() => {
+            if (document.getElementById('montage-autoplay-overlay')) return;
+            const overlay = document.createElement('button');
+            overlay.id = 'montage-autoplay-overlay';
+            overlay.innerText = '▶️ Cliquer pour lancer le Song vs Song';
+            overlay.style.cssText = 'position:absolute; inset:0; margin:auto; width:320px; height:68px; z-index:40; background:#10b981; color:#fff; font-size:1.1rem; border-radius:12px; cursor:pointer;';
+            overlay.onclick = () => {
+                overlay.remove();
+                playMontageStep();
+            };
+            document.querySelector('.montage-left').appendChild(overlay);
+        });
+    }
+
     function initMontageYtPlayers() {
         if (!ytApiLoaded || mYtPlayerA || mYtPlayerB) return;
 
@@ -1244,43 +1620,32 @@
         document.getElementById('m-p2-name').innerText = p2.name;
         document.getElementById('m-p2-avatar').src = p2.avatar || DEFAULT_AVATAR;
 
-        // Construction des N duels (2 étapes par duel : choix P1 vs choix P2)
         montageSteps = [];
         const totalDuels = Math.min(p1Team.length, p2Team.length);
 
         for (let d = 0; d < totalDuels; d++) {
-            // La note du choix P1 a été donnée par P2 ; la note du choix P2 a été donnée par P1
             const s1 = parseFloat(p2.scores?.[d] ?? 0);
             const s2 = parseFloat(p1.scores?.[d] ?? 0);
 
             montageSteps.push({
-                duelIndex: d,
-                duelNumber: d + 1,
-                totalDuels: totalDuels,
-                side: 'p1',
-                p1Name: p1.name,
-                p2Name: p2.name,
-                song: p1Team[d],
-                s1: s1,
-                s2: s2
+                duelIndex: d, duelNumber: d + 1, totalDuels, side: 'p1',
+                p1Name: p1.name, p2Name: p2.name, song: p1Team[d], s1, s2
             });
-
             montageSteps.push({
-                duelIndex: d,
-                duelNumber: d + 1,
-                totalDuels: totalDuels,
-                side: 'p2',
-                p1Name: p1.name,
-                p2Name: p2.name,
-                song: p2Team[d],
-                s1: s1,
-                s2: s2
+                duelIndex: d, duelNumber: d + 1, totalDuels, side: 'p2',
+                p1Name: p1.name, p2Name: p2.name, song: p2Team[d], s1, s2
             });
         }
 
         montageStepIndex = 0;
         document.getElementById('final-podium-overlay').classList.remove('active');
         showScreen('screen-montage');
+
+        // Affiche le bouton de partage final pour J1 en différé (pour l'envoyer à J2)
+        const shareFinalBtn = document.getElementById('btn-share-final-draft');
+        if (shareFinalBtn) {
+            shareFinalBtn.style.display = (isAsyncMode && myRole === 'p1') ? 'inline-block' : 'none';
+        }
 
         const allSongs = [...p1Team, ...p2Team];
         const hasYt = allSongs.some(s => Boolean(s && s.yt && s.yt.trim()));
@@ -1298,7 +1663,6 @@
         p1Panel.classList.toggle('active-turn', step.side === 'p1');
         p2Panel.classList.toggle('active-turn', step.side === 'p2');
 
-        // Calcul cumulatif jusqu'au duel actuel
         let p1Wins = 0, p2Wins = 0, p1Pts = 0, p2Pts = 0;
         for (let d = 0; d <= step.duelIndex; d++) {
             const p1Step = montageSteps[d * 2];
@@ -1541,7 +1905,7 @@
                 const startAt48 = () => {
                     activeVid.onloadedmetadata = null;
                     activeVid.currentTime = (activeVid.duration && activeVid.duration > 49) ? 48.0 : 0;
-                    activeVid.play().catch(() => {});
+                    safePlayMontageVideo(activeVid);
                 };
                 if (activeVid.readyState >= 1) startAt48();
                 else activeVid.onloadedmetadata = startAt48;
