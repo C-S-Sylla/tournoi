@@ -434,6 +434,8 @@
     let sentPreparing = false;
     let sentMontage = false;
     let montageStarted = false;
+        let asyncPreloadDone = false;    // <-- AJOUTE CETTE LIGNE
+    let isLaunchingMontage = false;  // <-- AJOUTE CETTE LIGNE
     const blobCache = new Map();
 
     // État Lecteurs Montage (Double Platine)
@@ -506,6 +508,7 @@
                     return window.location.href = 'mode_draft.html';
                 }
                 const room = snap.val();
+                await ensureFirstAsPreloaded(room);
                 montageStarted = true;
                 prepareAndLaunchSongVsSong(room);
             } catch (err) {
@@ -756,6 +759,8 @@
         sentPreparing = false;
         sentMontage = false;
         montageStarted = false;
+                asyncPreloadDone = false;    // <-- AJOUTE CETTE LIGNE
+        isLaunchingMontage = false;  // <-- AJOUTE CETTE LIGNE
     }
 
     async function createDraftRoom() {
@@ -966,6 +971,7 @@
                 showScreen('screen-montage');
                 return;
             }
+            if (isLaunchingMontage) return;
 
             const totalRounds = room.totalRounds || 10;
             const p1 = room.players?.p1;
@@ -1209,8 +1215,15 @@
 
                 if (!isPreparingMontage) {
                     isPreparingMontage = true;
-                    const allSongs = [...(room.p1Team || []), ...(room.p2Team || [])];
-                    prepareMontageAssets(allSongs);
+                    const p1T = room.p1Team || [];
+                    const p2T = room.p2Team || [];
+                    const duelOrderedSongs = [];
+                    const maxLen = Math.max(p1T.length, p2T.length);
+                    for (let i = 0; i < maxLen; i++) {
+                        if (p1T[i]) duelOrderedSongs.push(p1T[i]);
+                        if (p2T[i]) duelOrderedSongs.push(p2T[i]);
+                    }
+                    prepareMontageAssets(duelOrderedSongs);
                 }
 
                 if (myRole === 'p1' && p1?.montageReady && p2?.montageReady && !sentMontage) {
@@ -1221,7 +1234,12 @@
 
             else if (room.status === "montage") {
                 myFinished = true;
+                isLaunchingMontage = true;
+                if (isAsyncMode) {
+                    await ensureFirstAsPreloaded(room);
+                }
                 montageStarted = true;
+                isLaunchingMontage = false;
                 prepareAndLaunchSongVsSong(room);
             }
         });
@@ -2009,7 +2027,17 @@ function previewDraftOption(optIdx) {
 
         // CAS 2 : YOUTUBE ("yt")
         if (activeVid) { activeVid.style.display = 'none'; activeVid.pause(); }
-        if (standbyVid) { standbyVid.style.display = 'none'; standbyVid.pause(); }
+        if (standbyVid) {
+            standbyVid.pause();
+            if (nextItem && getSrc(nextItem)) {
+                // Visible mais transparent (opacity: 0) pour que Edge/Chrome précharge bien le "as" suivant
+                standbyVid.style.display = 'block';
+                standbyVid.style.zIndex = '1';
+                standbyVid.style.opacity = '0';
+            } else {
+                standbyVid.style.display = 'none';
+            }
+        }
 
         if (activeYtEl) { activeYtEl.style.display = 'block'; activeYtEl.style.zIndex = '2'; activeYtEl.style.opacity = '1'; }
         if (standbyYtEl) { standbyYtEl.style.display = 'block'; standbyYtEl.style.zIndex = '1'; standbyYtEl.style.opacity = '0'; }
@@ -2049,15 +2077,13 @@ function previewDraftOption(optIdx) {
                 activeYt.playVideo();
             }
 
-            if (mPaused || state === YT.PlayerState.PAUSED || (state !== YT.PlayerState.PLAYING && !transitionStarted)) return;
-if (state === YT.PlayerState.PLAYING) {
+            if (state === YT.PlayerState.PLAYING) {
                 ytRestartLock = false;
                 ytStuckTicks = 0;
                 const ov = document.getElementById('montage-autoplay-overlay');
                 if (ov) ov.remove();
             } else if (!mPaused && state !== YT.PlayerState.BUFFERING) {
                 ytStuckTicks++;
-                // Si YouTube reste bloqué > 2s sans démarrer (autoplay bloqué par le navigateur)
                 if (ytStuckTicks === 40) {
                     showMontageAutoplayOverlay(() => {
                         activeYt.unMute();
@@ -2066,6 +2092,9 @@ if (state === YT.PlayerState.PLAYING) {
                     });
                 }
             }
+
+            if (mPaused || state === YT.PlayerState.PAUSED || (state !== YT.PlayerState.PLAYING && !transitionStarted)) return;
+            
             totalElapsed += dt;
             bar.style.width = Math.min((totalElapsed / 17.0) * 100, 100) + '%';
 
@@ -2156,6 +2185,44 @@ if (state === YT.PlayerState.PLAYING) {
             resetAllMontageDecks();
             montageStepIndex = Math.min(montageStepIndex - 1, montageSteps.length - 1);
             playMontageStep();
+        }
+    }
+
+    async function ensureFirstAsPreloaded(room) {
+        if (asyncPreloadDone) return;
+        asyncPreloadDone = true;
+
+        const p1T = room.p1Team || [];
+        const p2T = room.p2Team || [];
+        const duelOrdered = [];
+        const maxLen = Math.max(p1T.length, p2T.length);
+        for (let i = 0; i < maxLen; i++) {
+            if (p1T[i]) duelOrdered.push(p1T[i]);
+            if (p2T[i]) duelOrdered.push(p2T[i]);
+        }
+
+        const firstAs = duelOrdered.find(s => Boolean(s && s.as && s.as.trim()));
+        if (!firstAs) return;
+
+        const url = firstAs.as.trim();
+        if (blobCache.has(url)) return;
+
+        showScreen('screen-waiting-reveal');
+        document.getElementById('async-link-box').style.display = 'none';
+        document.getElementById('sync-waiting-box').style.display = 'block';
+        document.getElementById('waiting-msg').innerText = "⏳ Préchargement de la première vidéo...";
+
+        const ctrl = new AbortController();
+        const connectTimeout = setTimeout(() => ctrl.abort(), 6000);
+        try {
+            const resp = await fetch(url, { signal: ctrl.signal });
+            clearTimeout(connectTimeout);
+            if (resp.ok) {
+                const blob = await resp.blob();
+                blobCache.set(url, URL.createObjectURL(blob));
+            }
+        } catch {
+            clearTimeout(connectTimeout);
         }
     }
 
