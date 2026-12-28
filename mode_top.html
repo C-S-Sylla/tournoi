@@ -5,24 +5,59 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Studio TOP - Créateur de Countdown</title>
     <link rel="preconnect" href="https://naedist.animemusicquiz.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+
     <style>
         :root {
-            --bg: #090d16;
-            --card-bg: #1e293b;
-            --accent: #6366f1;
-            --text: #f8fafc;
+            --bg: #05050b;
+            --card-bg: rgba(13, 12, 28, 0.85);
+            --panel: rgba(7, 7, 16, 0.92);
+            --border: rgba(139, 92, 246, 0.35);
+            --accent: #7c3aed;
+            --violet: #a855f7;
+            --blue: #3b82f6;
+            --cyan: #00f0ff;
+            --text: #e2e8f0;
             --red: #ef4444;
             --green: #10b981;
         }
 
         body {
             margin: 0;
-            padding: 20px;
+            padding: 16px 20px;
             background-color: var(--bg);
+            background-image:
+                radial-gradient(circle at 15% 10%, rgba(124, 58, 237, 0.16), transparent 40%),
+                radial-gradient(circle at 85% 90%, rgba(0, 240, 255, 0.10), transparent 40%),
+                linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(168, 85, 247, 0.03) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
             color: var(--text);
-            font-family: 'Segoe UI', system-ui, sans-serif;
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 1.02rem;
             box-sizing: border-box;
             min-height: 100vh;
+        }
+
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--violet), var(--cyan), var(--blue));
+            box-shadow: 0 0 12px var(--cyan);
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        h1, h2, h3 {
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            text-shadow: 0 0 10px rgba(0, 240, 255, 0.28);
         }
 
         /* En-tête */
@@ -30,63 +65,86 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            max-width: 1200px;
-            margin: 0 auto 20px auto;
-            border-bottom: 2px solid #334155;
-            padding-bottom: 15px;
+            max-width: 1180px;
+            margin: 0 auto 16px auto;
+            border-bottom: 1px solid rgba(0, 240, 255, 0.22);
+            padding-bottom: 12px;
+            flex-wrap: wrap;
+            gap: 10px;
         }
 
         button {
-            background: var(--accent);
-            color: white;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 8px;
-            font-weight: bold;
+            background: linear-gradient(135deg, #6d28d9, #2563eb);
+            color: #fff;
+            border: 1px solid rgba(0, 240, 255, 0.35);
+            padding: 9px 16px;
+            border-radius: 0;
+            clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
             cursor: pointer;
+            font-size: 0.92rem;
+            transition: 0.18s ease;
+        }
+        button:hover {
+            filter: brightness(1.15) drop-shadow(0 0 8px rgba(0, 240, 255, 0.45));
+            transform: translateY(-1px);
+        }
+
+        input, select {
+            padding: 9px 12px;
+            border-radius: 2px;
+            border: 1px solid rgba(139, 92, 246, 0.38);
+            background: rgba(8, 8, 18, 0.9);
+            color: #fff;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.88rem;
+            box-sizing: border-box;
             transition: 0.2s;
         }
-        button:hover { opacity: 0.9; transform: scale(1.02); }
-
-        .btn-launch {
-            background: var(--green);
-            font-size: 1.1rem;
-            padding: 12px 25px;
-            box-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--cyan);
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.25);
         }
 
-            #rank-nav-bar::-webkit-scrollbar {
-        height: 4px;
-    }
-    #rank-nav-bar::-webkit-scrollbar-thumb {
-        background: #334155;
-        border-radius: 4px;
-    }
+        .btn-launch {
+            background: linear-gradient(135deg, #059669, #0891b2);
+            border-color: var(--cyan);
+            font-size: 1.05rem;
+            padding: 10px 22px;
+            filter: drop-shadow(0 0 10px rgba(0, 240, 255, 0.35));
+        }
 
         /* ======== VUE 1 : LE STUDIO DE MONTAGE ======== */
         #editor-view {
-            max-width: 1200px;
+            max-width: 1180px;
             margin: 0 auto;
             display: flex;
             flex-direction: column;
-            gap: 25px;
+            gap: 18px;
         }
 
-        /* 1. Lecteur de prévisualisation pour écouter */
+        /* 1. Lecteur de prévisualisation */
         .preview-section {
             display: flex;
-            background: var(--card-bg);
-            border-radius: 14px;
-            padding: 15px;
-            gap: 20px;
+            background: var(--panel);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(0, 240, 255, 0.28);
+            clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+            padding: 14px;
+            gap: 18px;
             align-items: center;
-            border: 2px solid #334155;
+            flex-wrap: wrap;
         }
         .preview-box {
             width: 320px;
+            max-width: 100%;
             aspect-ratio: 16/9;
             background: #000;
-            border-radius: 10px;
+            border: 1px solid var(--border);
             overflow: hidden;
             flex-shrink: 0;
         }
@@ -96,46 +154,37 @@
             border: none;
             object-fit: cover;
         }
-        .preview-info {
-            flex: 1;
-        }
+        .preview-info { flex: 1; min-width: 220px; }
 
-        /* 2. L'Axe / Timeline de montage (Slots de 10 à 1) */
+        /* 2. L'Axe / Timeline de montage */
         .timeline-section {
-            background: #0f172a;
-            border: 2px dashed #475569;
-            border-radius: 14px;
-            padding: 20px;
+            background: var(--panel);
+            border: 1px dashed rgba(0, 240, 255, 0.35);
+            padding: 16px;
         }
         .timeline-title {
-            margin: 0 0 15px 0;
-            color: #38bdf8;
+            margin: 0 0 12px 0;
+            color: var(--cyan);
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
         }
         .timeline-track {
             display: flex;
-            gap: 15px;
+            gap: 12px;
             overflow-x: auto;
-            padding: 10px 5px;
+            padding: 8px 4px;
             scroll-behavior: smooth;
-        }
-        .timeline-track::-webkit-scrollbar {
-            height: 8px;
-        }
-        .timeline-track::-webkit-scrollbar-thumb {
-            background: var(--accent);
-            border-radius: 4px;
         }
 
         /* Les cases de la Timeline */
         .timeline-slot {
-            flex: 0 0 160px;
-            height: 200px;
-            background: #1e293b;
-            border: 2px dashed #64748b;
-            border-radius: 12px;
+            flex: 0 0 154px;
+            height: 188px;
+            background: rgba(13, 12, 28, 0.85);
+            border: 1px dashed rgba(139, 92, 246, 0.45);
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -145,45 +194,49 @@
             transition: 0.2s;
         }
         .timeline-slot.drag-over {
-            border-color: #38bdf8;
-            background: rgba(56, 189, 248, 0.1);
+            border-color: var(--cyan);
+            background: rgba(0, 240, 255, 0.12);
         }
         .timeline-slot.filled {
-            border: 2px solid var(--accent);
-            background: #0f172a;
+            border: 1px solid var(--cyan);
+            background: #060610;
             justify-content: flex-start;
             overflow: hidden;
+            cursor: grab;
         }
+        .timeline-slot.filled:active { cursor: grabbing; }
 
-        /* Badge numéro de rang sur le slot (10 à 1) */
+        /* Badge numéro de rang sur le slot */
         .slot-rank {
             position: absolute;
-            top: 6px;
-            left: 6px;
-            background: #fff;
-            color: #000;
-            font-weight: 900;
-            font-size: 0.9rem;
-            width: 26px;
-            height: 26px;
-            border-radius: 6px;
+            top: 5px;
+            left: 5px;
+            background: rgba(5, 5, 11, 0.92);
+            border: 1px solid var(--cyan);
+            color: var(--cyan);
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            font-size: 0.82rem;
+            width: 24px;
+            height: 24px;
             display: flex;
             align-items: center;
             justify-content: center;
             z-index: 5;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.5);
         }
 
         .slot-thumb {
             width: 100%;
-            height: 95px;
+            height: 92px;
             object-fit: cover;
+            border-bottom: 1px solid var(--border);
+            background: #000;
         }
         .slot-title {
-            font-size: 0.75rem;
-            padding: 8px 6px;
+            font-size: 0.8rem;
+            padding: 7px 6px;
             text-align: center;
-            font-weight: bold;
+            font-weight: 600;
             line-height: 1.2;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -194,16 +247,18 @@
         }
         .slot-remove-btn {
             position: absolute;
-            top: 6px;
-            right: 6px;
+            top: 5px;
+            right: 5px;
             background: var(--red);
-            color: white;
+            color: #fff;
             border: none;
-            width: 24px;
-            height: 24px;
+            width: 22px;
+            height: 22px;
             border-radius: 50%;
+            clip-path: none;
             cursor: pointer;
-            font-size: 0.8rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -214,22 +269,23 @@
         /* 3. La Réserve de Musiques (Pool) */
         .pool-section {
             background: var(--card-bg);
-            border-radius: 14px;
-            padding: 20px;
-            border: 2px solid #334155;
+            backdrop-filter: blur(8px);
+            border: 1px solid var(--border);
+            clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+            padding: 18px;
         }
         .pool-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-            gap: 15px;
+            grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+            gap: 12px;
             max-height: 400px;
             overflow-y: auto;
-            padding: 10px;
+            padding: 6px;
         }
         .pool-card {
-            background: #0f172a;
-            border: 1px solid #475569;
-            border-radius: 10px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
             overflow: hidden;
             display: flex;
             flex-direction: column;
@@ -238,8 +294,9 @@
             user-select: none;
         }
         .pool-card:hover {
-            border-color: var(--accent);
-            transform: translateY(-3px);
+            border-color: var(--cyan);
+            transform: translateY(-2px);
+            filter: drop-shadow(0 0 8px rgba(0, 240, 255, 0.22));
         }
         .pool-card.placed {
             opacity: 0.35;
@@ -248,24 +305,26 @@
         }
         .pool-thumb {
             width: 100%;
-            height: 100px;
+            height: 98px;
             object-fit: cover;
             background: #000;
+            border-bottom: 1px solid var(--border);
         }
         .pool-info {
-            padding: 8px;
+            padding: 8px 10px;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
             flex: 1;
         }
         .pool-title {
-            font-size: 0.8rem;
-            font-weight: bold;
+            font-size: 0.88rem;
+            font-weight: 700;
             margin-bottom: 8px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            color: #fff;
         }
         .pool-actions {
             display: flex;
@@ -274,7 +333,7 @@
         .pool-actions button {
             flex: 1;
             padding: 6px;
-            font-size: 0.75rem;
+            font-size: 0.78rem;
         }
 
         /* ======== VUE 2 : LE LECTEUR VIDÉO FINAL AUTOMATIQUE ======== */
@@ -283,21 +342,20 @@
             flex-direction: column;
             align-items: center;
             width: 100%;
-            max-width: 1100px;
+            max-width: 1120px;
             margin: 0 auto;
-            padding-bottom: 30px; /* Espace juste suffisant pour que les boutons de contrôle restent au-dessus de la barre */
+            padding-bottom: 24px;
         }
 
         #top-stage {
             position: relative;
-            width: 90vw;
+            width: min(92vw, calc((100vh - 135px) * 16 / 9));
             max-width: 1100px;
             aspect-ratio: 16 / 9;
             background: #000;
-            border-radius: 12px;
             overflow: hidden;
-            border: 2px solid #334155;
-            box-shadow: 0 0 30px rgba(99, 102, 241, 0.3);
+            border: 1px solid rgba(0, 240, 255, 0.5);
+            box-shadow: 0 0 32px rgba(124, 58, 237, 0.3);
         }
 
         .video-deck {
@@ -311,21 +369,9 @@
             transition: opacity 1.5s ease-in-out;
             pointer-events: none;
         }
-        
-        .video-deck.deck-front {
-            opacity: 1;
-            z-index: 2;
-            pointer-events: auto;
-        }
-
-        .video-deck.deck-under {
-            opacity: 0;
-            z-index: 1;
-        }
-        .video-deck.active {
-            opacity: 1;
-            pointer-events: auto;
-        }
+        .video-deck.deck-front { opacity: 1; z-index: 2; pointer-events: auto; }
+        .video-deck.deck-under { opacity: 0; z-index: 1; }
+        .video-deck.active { opacity: 1; pointer-events: auto; }
 
         /* HUD Décompte */
         #hud-overlay {
@@ -333,23 +379,26 @@
             bottom: 0;
             left: 0;
             width: 100%;
-            height: 70px;
-            background: rgba(0, 0, 0, 0.88);
+            height: 68px;
+            background: rgba(5, 5, 11, 0.92);
             display: flex;
             align-items: center;
-            border-top: 2px solid rgba(255, 255, 255, 0.2);
+            border-top: 1px solid var(--cyan);
             z-index: 10;
         }
         #rank-badge {
-            width: 70px;
+            width: 72px;
             height: 100%;
-            background: #fff;
-            color: #000;
+            background: linear-gradient(135deg, #6d28d9, #2563eb);
+            border-right: 1px solid var(--cyan);
+            color: var(--cyan);
+            font-family: 'JetBrains Mono', monospace;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 2rem;
-            font-weight: 900;
+            font-size: 1.85rem;
+            font-weight: 700;
+            text-shadow: 0 0 10px rgba(0, 240, 255, 0.65);
             flex-shrink: 0;
         }
         #song-details {
@@ -359,46 +408,57 @@
             overflow: hidden;
         }
         #anime-title {
-            font-size: 1.15rem;
-            font-weight: bold;
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 1.25rem;
+            font-weight: 700;
+            text-transform: uppercase;
             color: #fff;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
         #song-title {
-            font-size: 0.85rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.82rem;
             color: #94a3b8;
-            margin-top: 4px;
+            margin-top: 3px;
         }
         #timer-bar-container {
             position: absolute;
             bottom: 0;
             left: 0;
             width: 100%;
-            height: 4px;
-            background: rgba(255, 255, 255, 0.15);
+            height: 3px;
+            background: rgba(255, 255, 255, 0.12);
         }
         #timer-bar {
             height: 100%;
             width: 0%;
-            background: #38bdf8;
+            background: linear-gradient(90deg, var(--violet), var(--cyan));
+            box-shadow: 0 0 8px var(--cyan);
         }
 
         .player-controls {
-            margin-top: 15px;
+            margin-top: 14px;
             display: flex;
-            gap: 15px;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
         }
 
+        /* Scrollbars Cyberpunk (Globale verticale + horizontale + #rank-nav-bar) */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #06060e; border: 1px solid rgba(139, 92, 246, 0.18); }
+        ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #7c3aed, #00f0ff); border-radius: 0; }
+        ::-webkit-scrollbar-thumb:horizontal { background: linear-gradient(90deg, #7c3aed, #00f0ff); }
+        ::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #a855f7, #00f0ff); }
+        ::-webkit-scrollbar-thumb:horizontal:hover { background: linear-gradient(90deg, #a855f7, #00f0ff); }
+        ::-webkit-scrollbar-corner { background: #06060e; }
+        #rank-nav-bar::-webkit-scrollbar { height: 5px; }
 
-        /* Curseur de main sur les cases remplies de la timeline */
-.timeline-slot.filled {
-    cursor: grab;
-}
-.timeline-slot.filled:active {
-    cursor: grabbing;
-}
+        @supports not selector(::-webkit-scrollbar) {
+            * { scrollbar-width: thin; scrollbar-color: #7c3aed #06060e; }
+        }
     </style>
         <link rel="icon" type="image/png" href="favicon.png">
 </head>

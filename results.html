@@ -6,131 +6,235 @@
     <title>Tournoi Anime OP/ED - Résultats Finaux</title>
     <!-- Inclusion de html2canvas pour l'export d'image du schéma -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+
     <style>
-        :root { 
-            --primary: #6366f1; 
-            --bg: #0f172a; 
-            --card-bg: #1e293b; 
-            --text: #f8fafc; 
+        :root {
+            --primary: #7c3aed;
+            --bg: #05050b;
+            --card-bg: rgba(13, 12, 28, 0.85);
+            --text: #e2e8f0;
+            --cyan: #00f0ff;
+            --violet: #a855f7;
+            --blue: #3b82f6;
+            --neon-pink: #ff2a85;
+            --neon-green: #10ff88;
         }
-        body { 
-            font-family: sans-serif; 
-            background: var(--bg); 
-            color: var(--text); 
-            margin: 0; 
-            text-align: center; 
-            padding: 40px 20px;
-        }
-        .recap-section { 
-            margin: 40px auto; 
-            text-align: left; 
-            max-width: 1100px; 
-            width: 100%; 
-        }
-        h3 { 
-            color: #38bdf8; 
-            border-bottom: 2px solid #334155; 
-            padding-bottom: 8px; 
-            margin-bottom: 20px;
-        }
-        
-        /* Composants standards */
-        button { 
-            background: var(--primary); 
-            color: white; 
-            border: none; 
-            padding: 10px 20px; 
-            border-radius: 8px; 
-            cursor: pointer; 
-            font-weight: bold; 
-            transition: 0.2s;
-        }
-        button:hover { opacity: 0.9; }
-        .match-card { 
-            background: var(--card-bg); 
-            border-radius: 15px; 
-            padding: 15px; 
-            width: 450px; 
-            margin: 0 auto; 
-        }
-        .video-box { 
-            width: 100%; 
-            aspect-ratio: 16/9; 
-            background: #000; 
-            border-radius: 10px; 
-            overflow: hidden; 
-            margin-bottom: 10px; 
-        }
-        iframe, video { 
-            width: 100%; 
-            height: 100%; 
-            border: none; 
-            object-fit:cover; 
-        }
-        
-        .yt-link { 
-            display: inline-block; 
-            color: #38bdf8; 
-            text-decoration: none; 
-            font-size: 0.85rem; 
-            font-weight: bold; 
-            background: rgba(56, 189, 248, 0.15); 
-            padding: 6px 12px; 
-            border-radius: 6px; 
-            border: 1px solid rgba(56, 189, 248, 0.3); 
-            transition: 0.2s; 
-        }
-        .yt-link:hover { background: rgba(56, 189, 248, 0.25); }
-        .switch-btn { background: #1e293b; font-size: 0.8rem; padding: 5px 10px; color: #94a3b8; border: 1px solid #475569; border-radius: 5px; cursor: pointer; transition: 0.2s; }
-        .switch-btn:hover { background: #334155; color: #f8fafc; }
-        .fav-badge { background: rgba(234, 179, 8, 0.15); border: 1px solid rgba(234, 179, 8, 0.3); color: #fef08a; padding: 8px 16px; border-radius: 20px; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; }
 
-        /* ======== SCOREBOARD ======== */
-        .scoreboard { display: flex; justify-content: center; gap: 30px; margin-bottom: 30px; font-size: 2rem; font-weight: bold; flex-wrap: wrap; }
-        .score-box { background: var(--card-bg); padding: 25px 40px; border-radius: 15px; border: 2px solid #334155; box-shadow: 0 10px 20px rgba(0,0,0,0.5); min-width: 180px; }
-        .winner-glow { border-color: hsl(45, 93%, 47%); box-shadow: 0 0 20px rgba(234, 179, 8, 0.4); }
-
-/* GRILLE STANDARD POUR 16, 32 OU 64 PARTICIPANTS (3 Colonnes) */
-.tally-grid {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(240px, 1fr)) !important;
-    gap: 15px !important;
-    width: 100% !important;
-    box-sizing: border-box !important;
-}
-
-/* GRILLE SPÉCIALE UNIQUEMENT POUR 128 PARTICIPANTS (5 Colonnes) */
-.tally-grid.tally-grid-5cols {
-    grid-template-columns: repeat(4, minmax(200px, 1fr)) !important;
-    gap: 10px !important;
-}
-
-/* Adaptations écrans mobiles/tablettes */
-@media (max-width: 1200px) {
-    .tally-grid.tally-grid-5cols {
-        grid-template-columns: repeat(2, minmax(180px, 1fr)) !important;
-    }
-}
-@media (max-width: 768px) {
-    .tally-grid, .tally-grid.tally-grid-5cols {
-        grid-template-columns: repeat(2, minmax(150px, 1fr)) !important;
-    }
-}
-
-        /* ======== GRAPHIQUES ======== */
-        .tally-wrapper {
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-            padding: 25px;
-            background: #090d16;
-            border: 1px solid #334155;
-            border-radius: 12px;
-            width: 100%;
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background-color: var(--bg);
+            background-image:
+                radial-gradient(circle at 15% 10%, rgba(124, 58, 237, 0.16), transparent 40%),
+                radial-gradient(circle at 85% 90%, rgba(0, 240, 255, 0.10), transparent 40%),
+                linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(168, 85, 247, 0.03) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+            color: var(--text);
+            margin: 0;
+            text-align: center;
+            padding: 32px 20px;
+            min-height: 100vh;
             box-sizing: border-box;
         }
 
-        /* Mode Gender : 1 Colonne */
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--violet), var(--cyan), var(--blue));
+            box-shadow: 0 0 12px var(--cyan);
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        h1, h2, h3 {
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            text-shadow: 0 0 10px rgba(0, 240, 255, 0.25);
+        }
+
+        .recap-section {
+            margin: 34px auto;
+            text-align: left;
+            max-width: 1120px;
+            width: 100%;
+        }
+
+        h3 {
+            color: var(--cyan);
+            border-bottom: 1px solid rgba(0, 240, 255, 0.28);
+            padding-bottom: 8px;
+            margin-bottom: 18px;
+        }
+
+        /* Composants standards */
+        button {
+            background: linear-gradient(135deg, #6d28d9, #2563eb);
+            color: #fff;
+            border: 1px solid rgba(0, 240, 255, 0.35);
+            padding: 10px 18px;
+            border-radius: 0;
+            clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+            cursor: pointer;
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 700;
+            font-size: 0.95rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            transition: 0.2s;
+        }
+        button:hover {
+            filter: brightness(1.15) drop-shadow(0 0 8px rgba(0, 240, 255, 0.45));
+            transform: translateY(-1px);
+        }
+
+        .match-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(0, 240, 255, 0.45);
+            clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+            padding: 14px;
+            width: 450px;
+            max-width: 100%;
+            box-sizing: border-box;
+            margin: 0 auto;
+            filter: drop-shadow(0 0 16px rgba(124, 58, 237, 0.25));
+        }
+
+        .video-box {
+            width: 100%;
+            aspect-ratio: 16/9;
+            background: #000;
+            border: 1px solid rgba(139, 92, 246, 0.35);
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+        iframe, video {
+            width: 100%;
+            height: 100%;
+            border: none;
+            object-fit: cover;
+        }
+
+        .yt-link {
+            display: inline-block;
+            color: var(--cyan);
+            text-decoration: none;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            font-weight: 700;
+            background: rgba(0, 240, 255, 0.1);
+            padding: 6px 12px;
+            border: 1px solid rgba(0, 240, 255, 0.4);
+            transition: 0.2s;
+        }
+        .yt-link:hover {
+            background: rgba(0, 240, 255, 0.22);
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.3);
+        }
+
+        .switch-btn {
+            background: rgba(7, 7, 16, 0.9);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78rem;
+            padding: 6px 10px;
+            color: #94a3b8;
+            border: 1px solid rgba(0, 240, 255, 0.3);
+            clip-path: none;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .switch-btn:hover {
+            background: rgba(0, 240, 255, 0.12);
+            border-color: var(--cyan);
+            color: #fff;
+            transform: none;
+            filter: none;
+        }
+
+        .fav-badge {
+            background: rgba(0, 240, 255, 0.1);
+            border: 1px solid rgba(0, 240, 255, 0.45);
+            color: var(--cyan);
+            padding: 6px 14px;
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        /* ======== SCOREBOARD ======== */
+        .scoreboard {
+            display: flex;
+            justify-content: center;
+            gap: 24px;
+            margin-bottom: 28px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.85rem;
+            font-weight: 700;
+            flex-wrap: wrap;
+        }
+        .score-box {
+            background: var(--card-bg);
+            backdrop-filter: blur(8px);
+            padding: 20px 34px;
+            clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+            border: 1px solid rgba(139, 92, 246, 0.4);
+            min-width: 180px;
+        }
+        .winner-glow {
+            border-color: var(--cyan);
+            filter: drop-shadow(0 0 16px rgba(0, 240, 255, 0.45));
+        }
+
+        /* GRILLE STANDARD POUR 16, 32 OU 64 PARTICIPANTS */
+        .tally-grid {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(240px, 1fr)) !important;
+            gap: 15px !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        .tally-grid.tally-grid-5cols {
+            grid-template-columns: repeat(4, minmax(200px, 1fr)) !important;
+            gap: 10px !important;
+        }
+        @media (max-width: 1200px) {
+            .tally-grid.tally-grid-5cols {
+                grid-template-columns: repeat(2, minmax(180px, 1fr)) !important;
+            }
+        }
+        @media (max-width: 768px) {
+            .tally-grid, .tally-grid.tally-grid-5cols {
+                grid-template-columns: repeat(2, minmax(150px, 1fr)) !important;
+            }
+        }
+
+        /* ======== GRAPHIQUES (TALLY) ======== */
+        .tally-wrapper {
+            width: 100% !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
+            overflow-x: auto !important;
+            overflow-y: hidden !important;
+            padding: 20px 10px !important;
+            display: flex !important;
+            gap: 15px !important;
+            justify-content: flex-start !important;
+            align-items: stretch !important;
+            scroll-behavior: smooth;
+            background: rgba(7, 7, 16, 0.92);
+            border: 1px solid rgba(0, 240, 255, 0.28);
+        }
+
         .tally-single-column {
             display: flex;
             flex-direction: column;
@@ -138,168 +242,165 @@
             width: 100%;
         }
 
-        /* ====================================================
-   CONFINEMENT STRICT DU GRAPHISME DE FIN (TALLY)
-   ==================================================== */
-
-/* 1. CONTENEUR PARENT : Verrouille la largeur et ajoute un scroll propre si ça dépasse */
-.tally-wrapper {
-    width: 100% !important;
-    max-width: 100% !important;
-    box-sizing: border-box !important;
-    overflow-x: auto !important; /* Active le défilement horizontal fluide */
-    overflow-y: hidden !important;
-    padding: 20px 10px !important;
-    display: flex !important;
-    gap: 15px !important;
-    justify-content: flex-start !important;
-    align-items: stretch !important;
-    scroll-behavior: smooth;
-}
-
-/* 2. LES CARTES : Interdiction absolue de sortir du cadre */
-.tally-card {
-    flex: 0 0 auto !important; /* Empêche les cartes de s'étirer à l'infini */
-    max-width: 100% !important;
-    box-sizing: border-box !important;
-    overflow: hidden !important; /* Coupe tout ce qui dépasse de la carte */
-    word-break: break-word !important; /* Coupe les titres trop longs */
-    border-radius: 12px;
-}
-
-/* 3. IMAGES / VIDÉOS DANS LES CARTES : S'adaptent toujours à la carte */
-.tally-card img, 
-.tally-card video, 
-.tally-card iframe {
-    max-width: 100% !important;
-    height: auto !important;
-    object-fit: cover;
-}
-
-/* GUERRE DES SEXES : 1 SEULE COLONNE (Pour 16 ou 32 participants) */
-/* GUERRE DES SEXES : 1 SEULE COLONNE QUI PREND TOUT L'ÉCRAN DE GAUCHE A DROITE */
-.tally-gender-grid {
-    display: grid !important;
-    grid-template-columns: 100% !important; /* 100% de toute la largeur */
-    gap: 15px !important;
-    width: 100% !important;
-    max-width: 100% !important; /* Plus aucune limite, prend tout l'espace */
-    margin: 0 !important;
-    box-sizing: border-box !important;
-}
-
-/* La carte occupe tout l'espace d'un bout à l'autre */
-.tally-gender-grid > .tally-card {
-    width: 100% !important;
-    max-width: 100% !important;
-    box-sizing: border-box !important;
-}
-
-/* 3 COLONNES : UNIQUEMENT SI SUPÉRIEUR A 32 PARTICIPANTS (ex: 64) */
-.tally-gender-grid.tally-gender-3cols {
-    grid-template-columns: repeat(3, minmax(240px, 1fr)) !important;
-}
-
-/* Adaptation mobile pour le mode 3 colonnes */
-@media (max-width: 900px) {
-    .tally-gender-grid.tally-gender-3cols {
-        grid-template-columns: 100% !important;
-    }
-}
-@media (max-width: 600px) {
-    .tally-gender-grid, .tally-gender-grid.tally-gender-3cols {
-        grid-template-columns: 1fr !important;
-    }
-}
-
-/* 4. DESIGN BARRE DE DÉFILEMENT FLUIDE ET MODERNE (Scrollbar) */
-.tally-wrapper::-webkit-scrollbar {
-    height: 8px;
-}
-.tally-wrapper::-webkit-scrollbar-track {
-    background: rgba(15, 23, 42, 0.6);
-    border-radius: 10px;
-}
-.tally-wrapper::-webkit-scrollbar-thumb {
-    background: var(--primary, #6366f1);
-    border-radius: 10px;
-}
-.tally-wrapper::-webkit-scrollbar-thumb:hover {
-    background: #4f46e5;
-}
-
-        /* Mode Years : 2 Colonnes */
-        .tally-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 15px;
-            width: 100%;
+        .tally-card {
+            flex: 0 0 auto !important;
+            max-width: 100% !important;
+            overflow: hidden !important;
+            word-break: break-word !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            background: rgba(13, 12, 28, 0.92) !important;
+            border: 1px solid rgba(255, 42, 133, 0.65) !important;
+            box-shadow: 0 0 12px rgba(255, 42, 133, 0.2), inset 0 0 10px rgba(0, 0, 0, 0.55) !important;
+            padding: 10px !important;
+            border-radius: 2px !important;
+            gap: 8px !important;
+            box-sizing: border-box !important;
+            transition: transform 0.2s, box-shadow 0.2s;
         }
 
-        /* ====================================================
-   ENCADREMENT NET ET ÉLÉGANT DE CHAQUE DUEL
-   ==================================================== */
-.tally-card {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    background: #111827 !important;
-    border: 2px solid #ef4444 !important; /* Encadrement rouge tout autour du duel */
-    box-shadow: 0 0 12px rgba(239, 68, 68, 0.25), inset 0 0 10px rgba(0, 0, 0, 0.5) !important;
-    padding: 10px !important;
-    border-radius: 14px !important;
-    gap: 8px !important;
-    box-sizing: border-box !important;
-    transition: transform 0.2s, box-shadow 0.2s;
-}
+        .tally-card img,
+        .tally-card video,
+        .tally-card iframe {
+            max-width: 100% !important;
+            height: auto !important;
+            object-fit: cover;
+        }
 
-
-
+        .tally-gender-grid {
+            display: grid !important;
+            grid-template-columns: 100% !important;
+            gap: 15px !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            box-sizing: border-box !important;
+        }
+        .tally-gender-grid > .tally-card {
+            width: 100% !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        .tally-gender-grid.tally-gender-3cols {
+            grid-template-columns: repeat(3, minmax(240px, 1fr)) !important;
+        }
         @media (max-width: 900px) {
-            .tally-grid {
-                grid-template-columns: 1fr;
-            }
+            .tally-gender-grid.tally-gender-3cols { grid-template-columns: 100% !important; }
+            .tally-grid { grid-template-columns: 1fr; }
         }
-
-/* ====================================================
-   LIGNES ROUGES DE SÉPARATION ENTRE LES COLONNES (100% VISIBLES)
-   ==================================================== */
-
-
+        @media (max-width: 600px) {
+            .tally-gender-grid, .tally-gender-grid.tally-gender-3cols { grid-template-columns: 1fr !important; }
+        }
 
         /* ======== MODE TOURNOI : BRACKET ======== */
-        .bracket-scroll { width: 100%; max-height: 850px; overflow: hidden !important; border: 1px solid #334155; background: #090d16; padding: 30px 15px; border-radius: 12px; position: relative; cursor: grab; user-select: none; -ms-overflow-style: none; scrollbar-width: none; }
+        .bracket-scroll {
+            width: 100%;
+            max-height: 850px;
+            overflow: hidden !important;
+            border: 1px solid rgba(0, 240, 255, 0.32);
+            background: rgba(5, 5, 11, 0.92);
+            padding: 30px 15px;
+            position: relative;
+            cursor: grab;
+            user-select: none;
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
         .bracket-scroll::-webkit-scrollbar { display: none; }
         .bracket-scroll:active { cursor: grabbing; }
+
         .bracket-wrapper { display: flex; gap: 25px; align-items: center; justify-content: flex-start; width: max-content; position: relative; transform-origin: 0 0; }
         .bracket-column { display: flex; flex-direction: column; justify-content: space-around; height: 100%; width: 140px; position: relative; z-index: 2; }
-        
-        .bracket-node { width: 100%; height: 65px; background: #1e293b; border: 2px solid #475569; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; font-size: 0.7rem; overflow: hidden; transition: 0.2s; }
-        .bracket-node img { width: 100%; height: 40px; object-fit: cover; border-bottom: 1px solid #334155; }
-        .bracket-node .node-title { width: 100%; padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; box-sizing: border-box; background: rgba(15, 23, 42, 0.95); color: #f8fafc; }
-        .node-starred { border-color: #eab308 !important; box-shadow: 0 0 10px rgba(234, 179, 8, 0.5); }
-        .node-starred .node-title { color: #eab308 !important; font-weight: bold; }
+
+        .bracket-node {
+            width: 100%;
+            height: 65px;
+            background: #0d0c1c;
+            border: 1px solid rgba(139, 92, 246, 0.45);
+            border-radius: 2px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            font-size: 0.78rem;
+            overflow: hidden;
+            transition: 0.2s;
+        }
+        .bracket-node img { width: 100%; height: 40px; object-fit: cover; border-bottom: 1px solid rgba(139, 92, 246, 0.3); }
+        .bracket-node .node-title {
+            width: 100%;
+            padding: 2px 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-align: center;
+            box-sizing: border-box;
+            background: rgba(5, 5, 11, 0.95);
+            color: #e2e8f0;
+            font-weight: 600;
+        }
+        .node-starred { border-color: var(--cyan) !important; box-shadow: 0 0 10px rgba(0, 240, 255, 0.5); }
+        .node-starred .node-title { color: var(--cyan) !important; font-weight: 700; }
         .bracket-node-tall { height: 105px !important; }
         .bracket-node-tall img { height: 80px !important; }
-        .node-winner { border-color: #4ade80 !important; box-shadow: 0 0 15px rgba(74, 222, 128, 0.3) !important; }
-        .node-winner .node-title { color: #4ade80 !important; font-weight: bold; }
+        .node-winner { border-color: var(--neon-green) !important; box-shadow: 0 0 14px rgba(16, 255, 136, 0.35) !important; }
+        .node-winner .node-title { color: var(--neon-green) !important; font-weight: 700; }
         .node-loser { opacity: 0.4; }
 
-        .download-btn { background: #10b981; }
-        .download-btn:hover { background: #059669; }
-        .fullscreen-btn { background: #3b82f6; }
-        .fullscreen-btn:hover { background: #2563eb; }
+        .download-btn { background: linear-gradient(135deg, #059669, #0891b2); border-color: var(--cyan); }
+        .fullscreen-btn { background: linear-gradient(135deg, #2563eb, #7c3aed); border-color: var(--cyan); }
 
-        #bracket-section-container:fullscreen { background: #090d16; padding: 30px; width: 100vw; height: 100vh; display: flex; flex-direction: column; justify-content: center; }
+        #bracket-section-container:fullscreen {
+            background: #05050b;
+            padding: 30px;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
         #bracket-section-container:fullscreen h3 { margin-top: 0; }
         #bracket-section-container:fullscreen .bracket-scroll { max-height: none !important; height: 100% !important; border: none; background: transparent; }
 
-        .recap-table { width: 100%; border-collapse: collapse; background: var(--card-bg); border-radius: 12px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.5); margin-bottom: 30px; }
-        .recap-table th, .recap-table td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #334155; }
-        .recap-table th { background-color: var(--primary); color: white; font-weight: bold; }
-        .recap-table tr:hover { background-color: #334155; }
-        .status-winner { color: #4ade80; font-weight: bold; }
-        .status-finalist { color: #f43f5e; font-weight: bold; }
+        .recap-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--card-bg);
+            border: 1px solid rgba(139, 92, 246, 0.35);
+            overflow: hidden;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+            margin-bottom: 30px;
+        }
+        .recap-table th, .recap-table td {
+            padding: 11px 14px;
+            text-align: left;
+            border-bottom: 1px solid rgba(139, 92, 246, 0.2);
+        }
+        .recap-table th {
+            background: linear-gradient(135deg, #6d28d9, #2563eb);
+            color: #fff;
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .recap-table tr:hover { background-color: rgba(0, 240, 255, 0.06); }
+        .status-winner { color: var(--neon-green); font-weight: 700; }
+        .status-finalist { color: var(--neon-pink); font-weight: 700; }
+
+        /* Scrollbars Cyberpunk (Globale + .tally-wrapper) */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #06060e; border: 1px solid rgba(139, 92, 246, 0.18); }
+        ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #7c3aed, #00f0ff); border-radius: 0; }
+        ::-webkit-scrollbar-thumb:horizontal { background: linear-gradient(90deg, #7c3aed, #00f0ff); }
+        ::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #a855f7, #00f0ff); }
+        ::-webkit-scrollbar-thumb:horizontal:hover { background: linear-gradient(90deg, #a855f7, #00f0ff); }
+        ::-webkit-scrollbar-corner { background: #06060e; }
+
+        @supports not selector(::-webkit-scrollbar) {
+            * { scrollbar-width: thin; scrollbar-color: #7c3aed #06060e; }
+        }
     </style>
     <link rel="icon" type="image/png" href="favicon.png">
 
