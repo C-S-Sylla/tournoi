@@ -678,8 +678,8 @@
     <div id="montage-stage">
         <div class="montage-left">
             <!-- Double platine AnisongDB (as) -->
-            <video id="m-deck-a" class="montage-deck" playsinline></video>
-            <video id="m-deck-b" class="montage-deck" playsinline></video>
+            <video id="m-deck-a" class="montage-deck" preload="auto" playsinline></video>
+            <video id="m-deck-b" class="montage-deck" preload="auto" playsinline></video>
             <!-- Double platine YouTube (yt) -->
             <div id="m-yt-a" class="montage-deck"></div>
             <div id="m-yt-b" class="montage-deck"></div>
@@ -749,6 +749,8 @@
             if (snap.exists()) {
                 const room = snap.val();
                 rankedMontageList = room.songs || [];
+                showScreen('screen-waiting-reveal');
+                await preloadAllAsVideos(rankedMontageList);
                 prepareAndLaunchMontage(room.songs, room.players.p1, room.players.p2);
             } else {
                 alert("Partie introuvable !");
@@ -1101,6 +1103,7 @@
     async function createDuoRoom() {
         myFinished = false;
     isPreparingMontage = false;
+    isLaunchingAsyncMontage = false;
     montageStarted = false;
     isSubmittingRate = false;
     sentPreparing = false;
@@ -1149,6 +1152,7 @@
     montageStarted = false;
     isSubmittingRate = false;
     sentPreparing = false;
+    isLaunchingAsyncMontage = false;
     sentMontage = false;
         const msgEl = document.getElementById('join-status-msg');
         msgEl.style.color = "#38bdf8";
@@ -1213,6 +1217,7 @@
     isPreparingMontage = false;
     montageStarted = false;
     isSubmittingRate = false;
+    isLaunchingAsyncMontage = false;
     sentPreparing = false;
     sentMontage = false;
         if (roomCode) {
@@ -1235,11 +1240,12 @@
     let isPreparingMontage = false;
     let sentPreparing = false;
     let sentMontage = false;
+    let isLaunchingAsyncMontage = false;
     const duoBlobCache = new Map();
 
     // --- SYNCHRONISATION TEMPS RÉEL (3 RÈGLES D'OR APPLIQUÉES) ---
     function listenToRoom() {
-        db.ref(`rooms/${roomCode}`).on('value', (snapshot) => {
+        db.ref(`rooms/${roomCode}`).on('value', async (snapshot) => {   // <-- AJOUTE async ICI
             const room = snapshot.val();
             if (!room) {
                 if (document.getElementById('screen-lobby').classList.contains('active')) {
@@ -1254,6 +1260,7 @@
                 showScreen('screen-montage');
                 return;
             }
+            if (isLaunchingAsyncMontage) return;   // <-- AJOUTE CETTE LIGNE
 
             roomSongs = room.songs || [];
             document.getElementById('lobby-song-count').innerText = `${roomSongs.length} vidéos sélectionnées`;
@@ -1315,9 +1322,13 @@
                 } else {
                     // 🔥 SI C'EST LE JOUEUR 2 EN DIFFÉRÉ ET QU'IL A FINI : IL LANCE SA VIDÉO TOUT SEUL !
                     if (room.isAsync && myRole === 'p2' && p2Finished) {
+                        isLaunchingAsyncMontage = true;
+                        showScreen('screen-waiting-reveal');
+                        await preloadAllAsVideos(roomSongs);
                         montageStarted = true;
+                        isLaunchingAsyncMontage = false;
                         showScreen('screen-montage');
-                        prepareAndLaunchMontage(roomSongs, p2, p1); // J2 regarde son montage avec ses notes
+                        prepareAndLaunchMontage(roomSongs, p2, p1);
                         return;
                     }
 
@@ -1441,37 +1452,59 @@
     }
 
     // PRÉCHARGEMENT MUTUEL AVANT LE DÉPART SIMULTANÉ (avec timeouts anti-blocage)
+    async function preloadAllAsVideos(songs) {
+        const msgEl = document.getElementById('waiting-msg');
+        const asSongs = (songs || []).filter(s => Boolean(s && s.as && s.as.trim()));
+        const total = asSongs.length;
+        if (total === 0) return;
+
+        let loadedCount = 0;
+        let index = 0;
+        const updateMsg = () => {
+            if (msgEl) msgEl.innerText = `⏳ Préchargement des vidéos (${loadedCount} / ${total})...`;
+        };
+        updateMsg();
+
+        const worker = async () => {
+            while (index < total) {
+                const current = asSongs[index++];
+                const url = current.as.trim();
+                if (!duoBlobCache.has(url)) {
+                    const ctrl = new AbortController();
+                    const connectTimeout = setTimeout(() => ctrl.abort(), 8000);
+                    try {
+                        const resp = await fetch(url, { signal: ctrl.signal });
+                        clearTimeout(connectTimeout);
+                        if (resp.ok) {
+                            const blob = await resp.blob();
+                            duoBlobCache.set(url, URL.createObjectURL(blob));
+                        }
+                    } catch (e) {
+                        clearTimeout(connectTimeout);
+                        console.warn("Préchargement ignoré (lecture directe utilisée) :", url);
+                    }
+                }
+                loadedCount++;
+                updateMsg();
+            }
+        };
+
+        const workers = Array.from({ length: Math.min(3, total) }, () => worker());
+        await Promise.all(workers);
+    }
+
     async function prepareMontageAssets(songs) {
         const msgEl = document.getElementById('waiting-msg');
-        const asSongs = songs.filter(s => Boolean(s.as && s.as.trim()));
-        const hasYt = songs.some(s => Boolean(s.yt && s.yt.trim()));
+        const hasYt = (songs || []).some(s => Boolean(s && s.yt && s.yt.trim()));
 
-        // 1. Précharge les vidéos "as" en mémoire RAM (max 10s par vidéo pour ne jamais bloquer)
-        for (let i = 0; i < asSongs.length; i++) {
-            const url = asSongs[i].as.trim();
-            if (msgEl) msgEl.innerText = `⏳ Préchargement des vidéos (${i + 1} / ${asSongs.length})...`;
-            if (!duoBlobCache.has(url)) {
-                const ctrl = new AbortController();
-                const timeout = setTimeout(() => ctrl.abort(), 10000);
-                try {
-                    const resp = await fetch(url, { signal: ctrl.signal });
-                    if (resp.ok) {
-                        const blob = await resp.blob();
-                        duoBlobCache.set(url, URL.createObjectURL(blob));
-                    }
-                } catch (e) {
-                    console.warn("Préchargement ignoré (lecture directe utilisée) :", url);
-                } finally {
-                    clearTimeout(timeout);
-                }
-            }
-        }
+        // 1. Précharge TOUS les "as" en mémoire RAM
+        await preloadAllAsVideos(songs);
 
         // 2. Si des vidéos YouTube sont présentes, attend brièvement l'API YouTube (max 4s)
-        if (hasYt && !mYtReady) {
+        if (hasYt && !ytApiLoaded) {
             if (msgEl) msgEl.innerText = "⏳ Connexion au lecteur YouTube...";
             let waited = 0;
-            while (!mYtReady && waited < 4000) {
+            while (!ytApiLoaded && waited < 4000) {
                 await new Promise(r => setTimeout(r, 150));
                 waited += 150;
             }
@@ -1482,13 +1515,7 @@
     }
 
     // --- VALIDATION D'UNE NOTE (Ne touche plus à showScreen() directement !) ---
-    function prevRate() {
-        if (isSubmittingRate) return;
-        if (rateIndex > 0) {
-            rateIndex--;
-            renderRatingSong();
-        }
-    }
+
 
 
     function hostStartRating() {
@@ -1682,6 +1709,21 @@
         }
     }
 
+    function safePlayMontageVideo(vid) {
+        vid.play().catch(() => {
+            if (document.getElementById('montage-autoplay-overlay')) return;
+            const overlay = document.createElement('button');
+            overlay.id = 'montage-autoplay-overlay';
+            overlay.innerText = '▶️ Cliquer pour lancer le montage';
+            overlay.style.cssText = 'position:absolute; inset:0; margin:auto; width:310px; height:64px; z-index:40;';
+            overlay.onclick = () => {
+                overlay.remove();
+                playMontageClip();
+            };
+            document.querySelector('.montage-left').appendChild(overlay);
+        });
+    }
+
     function playMontageClip() {
         clearAllMontageTimers();
         mPaused = false;
@@ -1861,7 +1903,7 @@
                 const startAt48 = () => {
                     activeVid.onloadedmetadata = null;
                     activeVid.currentTime = (activeVid.duration && activeVid.duration > 49) ? 48.0 : 0;
-                    activeVid.play().catch(() => {});
+                    safePlayMontageVideo(activeVid); // <-- UNIQUEMENT CELUI-LÀ
                 };
                 if (activeVid.readyState >= 1) startAt48();
                 else activeVid.onloadedmetadata = startAt48;
