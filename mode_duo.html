@@ -1646,8 +1646,16 @@
 
     let pendingYtMontageInit = false;
 
+    function isYtApiReady() {
+        if (typeof YT !== 'undefined' && typeof YT.Player === 'function') {
+            ytApiLoaded = true;
+            return true;
+        }
+        return ytApiLoaded;
+    }
+
     function initMontageYtPlayers() {
-        if (!ytApiLoaded || mYtPlayerA || mYtPlayerB) return;
+        if (!isYtApiReady() || mYtPlayerA || mYtPlayerB) return;
 
         ['m-yt-a', 'm-yt-b'].forEach(id => {
             const el = document.getElementById(id);
@@ -1763,13 +1771,22 @@
         // --- LECTEUR YOUTUBE ---
         const hasYt = rankedMontageList.some(s => Boolean(s.yt && s.yt.trim()));
         if (hasYt && !mYtPlayerA && !mYtPlayerB) {
-            if (ytApiLoaded) {
+            if (isYtApiReady()) {
                 initMontageYtPlayers();
             } else {
                 pendingYtMontageInit = true;
+                const ytWait = setInterval(() => {
+                    if (mYtPlayerA || mYtPlayerB) { clearInterval(ytWait); return; }
+                    if (isYtApiReady()) {
+                        clearInterval(ytWait);
+                        pendingYtMontageInit = false;
+                        initMontageYtPlayers();
+                    }
+                }, 200);
             }
         }
-        playMontageClip(); // <-- TOUJOURS appelé immédiatement !
+        playMontageClip();
+    
     }
 
     let lastDuoData = null;
@@ -2153,6 +2170,7 @@
         let hasJumpedRefrain = false;
         let transitionStarted = false;
         let ytRestartLock = false;
+        let ytStuckTicks = 0;
 
         mTimerInterval = setInterval(() => {
             const now = Date.now();
@@ -2162,11 +2180,39 @@
             if (!activeYt || typeof activeYt.getPlayerState !== 'function') return;
             const state = activeYt.getPlayerState();
 
-            if (state === YT.PlayerState.PLAYING) ytRestartLock = false;
             if (state === YT.PlayerState.ENDED && !ytRestartLock) {
                 ytRestartLock = true;
                 activeYt.seekTo(0, true);
                 activeYt.playVideo();
+            }
+
+            if (state === YT.PlayerState.PLAYING) {
+                ytRestartLock = false;
+                ytStuckTicks = 0;
+                const ov = document.getElementById('montage-autoplay-overlay');
+                if (ov) ov.remove();
+            } else if (!mPaused && state !== YT.PlayerState.BUFFERING) {
+                ytStuckTicks++;
+                if (ytStuckTicks === 40) {
+                    if (!document.getElementById('montage-autoplay-overlay')) {
+                        const overlay = document.createElement('button');
+                        overlay.id = 'montage-autoplay-overlay';
+                        overlay.innerText = '▶️ Cliquer pour lancer le montage';
+                        overlay.style.cssText = 'position:absolute; inset:0; margin:auto; width:310px; height:64px; z-index:40;';
+                        overlay.onclick = () => {
+                            overlay.remove();
+                            ytStuckTicks = 0;
+                            activeYt.unMute();
+                            activeYt.setVolume(100);
+                            if (state === -1 || state === 5) {
+                                activeYt.loadVideoById({ videoId: item.yt.trim(), startSeconds: 48 });
+                            } else {
+                                activeYt.playVideo();
+                            }
+                        };
+                        document.querySelector('.montage-left').appendChild(overlay);
+                    }
+                }
             }
 
             if (mPaused || state === YT.PlayerState.PAUSED || (state !== YT.PlayerState.PLAYING && !transitionStarted)) return;
