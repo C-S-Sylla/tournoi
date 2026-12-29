@@ -689,6 +689,27 @@
                 <div class="montage-average" id="m-average">AVERAGE: 0.00</div>
             </div>
             <div class="montage-timer-line" id="m-timer-bar"></div>
+            <div id="duo-end-overlay" style="display:none; position:absolute; inset:0; background:rgba(5,5,11,0.92); z-index:35; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; gap:14px;">
+                <div style="color:#00f0ff; font-weight:700; letter-spacing:2px; font-size:0.95rem;">// CLASSEMENT TERMINÉ</div>
+                <h2 id="duo-end-title" style="margin:0; font-size:1.7rem; color:#fff;">🏆 FIN DU TOP DUO</h2>
+                <p style="margin:0; color:#94a3b8;">Générer le Top individuel basé uniquement sur les notes de :</p>
+                <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin-top:6px;">
+                    <button id="btn-solo-top-p1" onclick="launchIndividualTop('p1')" style="background:linear-gradient(135deg, #6d28d9, #2563eb); padding:12px 20px; font-size:1rem;">
+                        🎬 Top de Joueur 1
+                    </button>
+                    <button id="btn-solo-top-p2" onclick="launchIndividualTop('p2')" style="background:linear-gradient(135deg, #0891b2, #2563eb); padding:12px 20px; font-size:1rem;">
+                        🎬 Top de Joueur 2
+                    </button>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+                    <button id="btn-back-duo-top" onclick="launchIndividualTop('duo')" style="display:none; background:#334155; padding:9px 16px;">
+                        👥 Revenir au Top DUO (Moyenne)
+                    </button>
+                    <button onclick="replayCurrentMontage()" style="background:#334155; padding:9px 16px;">
+                        🔄 Revoir ce montage
+                    </button>
+                </div>
+            </div>
         </div>
 
         <div class="montage-sidebar">
@@ -788,6 +809,11 @@
                 });
 
                 await db.ref(`rooms/${roomCode}`).update({ status: "rating", isAsync: true });
+
+                isPreloadingBeforeRating = true;
+                showPreloadScreen("⏳ Préparation de la partie...", "Les vidéos se préchargent pour une lecture fluide pendant la notation.");
+                await preloadAllAsVideos(roomSongs);
+                isPreloadingBeforeRating = false;
 
                 rateIndex = 0; myScores = {};
                 showScreen('screen-rating');
@@ -1108,6 +1134,8 @@
     isSubmittingRate = false;
     sentPreparing = false;
     sentMontage = false;
+    isLaunchingAsyncMontage = false;
+    isPreloadingBeforeRating = false;
         const chosen = studioSlots.filter(s => s !== null);
         if (chosen.length === 0) {
             return alert("⚠️ Sélectionne au moins 1 musique (ou clique sur '🎲 Remplir au hasard') !");
@@ -1154,6 +1182,7 @@
     sentPreparing = false;
     isLaunchingAsyncMontage = false;
     sentMontage = false;
+    isPreloadingBeforeRating = false;
         const msgEl = document.getElementById('join-status-msg');
         msgEl.style.color = "#38bdf8";
         msgEl.innerText = "🔍 Recherche d'un salon en attente...";
@@ -1218,6 +1247,7 @@
     montageStarted = false;
     isSubmittingRate = false;
     isLaunchingAsyncMontage = false;
+    isPreloadingBeforeRating = false;
     sentPreparing = false;
     sentMontage = false;
         if (roomCode) {
@@ -1240,6 +1270,7 @@
     let isPreparingMontage = false;
     let sentPreparing = false;
     let sentMontage = false;
+    let isPreloadingBeforeRating = false;
     let isLaunchingAsyncMontage = false;
     const duoBlobCache = new Map();
 
@@ -1260,7 +1291,8 @@
                 showScreen('screen-montage');
                 return;
             }
-            if (isLaunchingAsyncMontage) return;   // <-- AJOUTE CETTE LIGNE
+            if (isLaunchingAsyncMontage) return; 
+            if (isPreloadingBeforeRating) return; 
 
             roomSongs = room.songs || [];
             document.getElementById('lobby-song-count').innerText = `${roomSongs.length} vidéos sélectionnées`;
@@ -1313,13 +1345,17 @@
                 if (iAmFinished) myFinished = true;
 
                 if (!myFinished) {
-                    if (!document.getElementById('screen-rating').classList.contains('active')) {
-                        rateIndex = 0;
-                        myScores = {};
-                        showScreen('screen-rating');
-                        renderRatingSong();
-                    }
-                } else {
+               if (!document.getElementById('screen-rating').classList.contains('active')) {
+                   isPreloadingBeforeRating = true;
+                   showPreloadScreen("⏳ Préparation de la partie...", "Les vidéos se préchargent pour une lecture fluide pendant la notation.");
+                   await preloadAllAsVideos(roomSongs);
+                   isPreloadingBeforeRating = false;
+                   rateIndex = 0;
+                   myScores = {};
+                   showScreen('screen-rating');
+                   renderRatingSong();
+               }
+           } else {
                     // 🔥 SI C'EST LE JOUEUR 2 EN DIFFÉRÉ ET QU'IL A FINI : IL LANCE SA VIDÉO TOUT SEUL !
                     if (room.isAsync && myRole === 'p2' && p2Finished) {
                         isLaunchingAsyncMontage = true;
@@ -1338,6 +1374,8 @@
                     } else if (!isPreparingMontage) {
                         showScreen('screen-waiting-reveal');
                         const msgEl = document.getElementById('waiting-msg');
+                        const h1 = document.querySelector('#screen-waiting-reveal h1');
+                        if (h1) h1.innerText = "🔒 Tes notes sont enregistrées !";
                         if (msgEl && other) {
                             const currentQ = Math.min(otherProg + 1, total);
                             msgEl.innerText = otherFinished
@@ -1451,6 +1489,22 @@
         }
     }
 
+    function showPreloadScreen(title, subtitle) {
+        showScreen('screen-waiting-reveal');
+        const box = document.querySelector('#screen-waiting-reveal .box');
+        if (!box) return;
+        const h1 = box.querySelector('h1');
+        if (h1) h1.innerText = title;
+        const syncBox = document.getElementById('sync-waiting-box');
+        if (syncBox) {
+            syncBox.style.display = 'block';
+            const sub = syncBox.querySelector('p:nth-of-type(2)');
+            if (sub) sub.innerText = subtitle;
+        }
+        const asyncBox = document.getElementById('async-host-box');
+        if (asyncBox) asyncBox.style.display = 'none';
+    }
+
     // PRÉCHARGEMENT MUTUEL AVANT LE DÉPART SIMULTANÉ (avec timeouts anti-blocage)
     async function preloadAllAsVideos(songs) {
         const msgEl = document.getElementById('waiting-msg');
@@ -1537,9 +1591,9 @@
 
         const box = document.getElementById('rate-player-box');
         if (song.as) {
-            box.innerHTML = `<video src="${song.as}" controls autoplay playsinline></video>`;
-        // Remplace le bloc YouTube dans renderRatingSong() :
-} else if (song.yt) {
+            const cachedSrc = duoBlobCache.get(song.as.trim()) || song.as;
+            box.innerHTML = `<video src="${cachedSrc}" controls autoplay playsinline></video>`;
+        } else if (song.yt) {
             box.innerHTML = `
                 <iframe 
                     src="https://www.youtube.com/embed/${song.yt.trim()}?autoplay=1&rel=0&controls=1" 
@@ -1662,12 +1716,12 @@
         document.getElementById('m-p2-name').innerText = p2.name;
         document.getElementById('m-p2-avatar').src = p2.avatar || DEFAULT_AVATAR;
 
-        rankedMontageList = songs.map((song, idx) => {
-            const s1 = parseFloat(p1.scores?.[idx] ?? 0);
-            const s2 = parseFloat(p2.scores?.[idx] ?? 0);
-            const avg = (s1 + s2) / 2;
-            return { ...song, s1: s1.toFixed(1), s2: s2.toFixed(1), avgNum: avg, avgStr: avg.toFixed(2) };
-        });
+        lastDuoData = { songs, p1, p2 };
+        currentMontageMode = 'duo';
+        const panels = document.querySelectorAll('.montage-sidebar .duo-player-panel');
+        panels.forEach(p => { p.style.opacity = '1'; });
+
+        rankedMontageList = buildRankedListForMode(songs, p1, p2, 'duo');
 
         rankedMontageList.sort((a, b) => a.avgNum - b.avgNum);
         const total = rankedMontageList.length;
@@ -1709,6 +1763,69 @@
         }
     }
 
+    let lastDuoData = null;
+    let currentMontageMode = 'duo'; // 'duo' | 'p1' | 'p2'
+
+    function buildRankedListForMode(songs, p1, p2, mode) {
+        const list = songs.map((song, idx) => {
+            const s1 = parseFloat(p1.scores?.[idx] ?? 0);
+            const s2 = parseFloat(p2.scores?.[idx] ?? 0);
+            const avg = (s1 + s2) / 2;
+            const sortScore = mode === 'p1' ? s1 : (mode === 'p2' ? s2 : avg);
+            return {
+                ...song,
+                s1: s1.toFixed(1),
+                s2: s2.toFixed(1),
+                avgNum: avg,
+                avgStr: avg.toFixed(2),
+                sortScore
+            };
+        });
+
+        list.sort((a, b) => a.sortScore - b.sortScore);
+        const total = list.length;
+        list.forEach((item, i) => { item.rank = total - i; });
+        return list;
+    }
+
+    function showEndOfMontageOverlay() {
+        const ov = document.getElementById('duo-end-overlay');
+        if (!ov || !lastDuoData) return;
+
+        const { p1, p2 } = lastDuoData;
+        const titleEl = document.getElementById('duo-end-title');
+        if (currentMontageMode === 'p1') titleEl.innerText = `🏆 FIN DU TOP DE ${p1.name.toUpperCase()}`;
+        else if (currentMontageMode === 'p2') titleEl.innerText = `🏆 FIN DU TOP DE ${p2.name.toUpperCase()}`;
+        else titleEl.innerText = "🏆 FIN DU CLASSEMENT DUO";
+
+        document.getElementById('btn-solo-top-p1').innerText = `🎬 Top de ${p1.name}`;
+        document.getElementById('btn-solo-top-p2').innerText = `🎬 Top de ${p2.name}`;
+        document.getElementById('btn-back-duo-top').style.display = currentMontageMode === 'duo' ? 'none' : 'inline-block';
+
+        ov.style.display = 'flex';
+    }
+
+    function launchIndividualTop(mode) {
+        if (!lastDuoData) return;
+        currentMontageMode = mode;
+        resetAllMontageDecks();
+
+        const { songs, p1, p2 } = lastDuoData;
+        rankedMontageList = buildRankedListForMode(songs, p1, p2, mode);
+        montageIndex = 0;
+
+        // Met en avant le joueur concerné dans la barre latérale
+        const panels = document.querySelectorAll('.montage-sidebar .duo-player-panel');
+        if (panels[0]) panels[0].style.opacity = (mode === 'p2') ? '0.35' : '1';
+        if (panels[1]) panels[1].style.opacity = (mode === 'p1') ? '0.35' : '1';
+
+        playMontageClip();
+    }
+
+    function replayCurrentMontage() {
+        launchIndividualTop(currentMontageMode);
+    }
+
     function safePlayMontageVideo(vid) {
         vid.play().catch(() => {
             if (document.getElementById('montage-autoplay-overlay')) return;
@@ -1733,19 +1850,29 @@
 
         const bar = document.getElementById('m-timer-bar');
         bar.style.width = '0%';
+        const endOv = document.getElementById('duo-end-overlay');
+        if (endOv) endOv.style.display = 'none';
 
         if (montageIndex >= rankedMontageList.length) {
-            document.getElementById('m-title').innerText = "🏆 FIN DU CLASSEMENT DUO !";
+            document.getElementById('m-title').innerText = "🏆 FIN DU CLASSEMENT !";
             bar.style.width = '100%';
+            showEndOfMontageOverlay();
             return;
         }
 
+        document.getElementById('m-title').innerText = `${item.rank}.) ${item.title}`;
         const item = rankedMontageList[montageIndex];
         const nextItem = rankedMontageList[montageIndex + 1];
 
         // Mise à jour du HUD (Fidèle à ta capture)
         document.getElementById('m-title').innerText = `${item.rank}.) ${item.title}`;
-        document.getElementById('m-average').innerText = `AVERAGE: ${item.avgStr}`;
+        if (currentMontageMode === 'p1' && lastDuoData) {
+            document.getElementById('m-average').innerText = `${lastDuoData.p1.name.toUpperCase()} : ${item.s1}`;
+        } else if (currentMontageMode === 'p2' && lastDuoData) {
+            document.getElementById('m-average').innerText = `${lastDuoData.p2.name.toUpperCase()} : ${item.s2}`;
+        } else {
+            document.getElementById('m-average').innerText = `AVERAGE: ${item.avgStr}`;
+        }
         document.getElementById('m-p1-score').innerText = item.s1;
         document.getElementById('m-p2-score').innerText = item.s2;
 
@@ -1780,11 +1907,25 @@
             clearAllMontageTimers();
             if (activeVid) { activeVid.onended = null; activeVid.onseeked = null; activeVid.ontimeupdate = null; }
 
-            // 🔥 SI ON EST SUR LE TOP 1 (DERNIER MORCEAU) : ON NE COUPE PAS, IL CONTINUE JUSQU'À SA FIN NATURELLE !
+            // 🔥 SI ON EST SUR LE TOP 1 (DERNIER MORCEAU) : IL CONTINUE JUSQU'À SA FIN NATURELLE PUIS AFFICHE LES 2 BOUTONS !
             if (montageIndex >= rankedMontageList.length - 1) {
                 montageIndex++;
                 bar.style.width = '100%';
                 document.getElementById('m-title').innerText = `🏆 ${item.rank}.) ${item.title}`;
+
+                if (isDirect && activeVid) {
+                    activeVid.onended = () => {
+                        activeVid.onended = null;
+                        showEndOfMontageOverlay();
+                    };
+                } else if (activeYt) {
+                    mTimerInterval = setInterval(() => {
+                        if (typeof activeYt.getPlayerState === 'function' && activeYt.getPlayerState() === YT.PlayerState.ENDED) {
+                            clearInterval(mTimerInterval);
+                            showEndOfMontageOverlay();
+                        }
+                    }, 250);
+                }
                 return;
             }
 
@@ -2134,14 +2275,17 @@
     async function startAsyncHostRating() {
         if (myRole !== 'p1') return;
         isAsyncMode = true;
-
-        // Annule la suppression automatique à la déconnexion pour que la salle reste vivante sur Firebase
         db.ref(`rooms/${roomCode}`).onDisconnect().cancel();
-        
+
+        isPreloadingBeforeRating = true;
+        showPreloadScreen("⏳ Préparation de la partie...", "Les vidéos se préchargent pour une lecture fluide pendant la notation.");
+
         await db.ref(`rooms/${roomCode}`).update({
             isAsync: true,
             status: "rating"
         });
+        await preloadAllAsVideos(roomSongs);
+        isPreloadingBeforeRating = false;
 
         rateIndex = 0;
         myScores = {};
