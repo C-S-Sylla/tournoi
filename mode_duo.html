@@ -1650,6 +1650,11 @@
     function initMontageYtPlayers() {
         if (!ytApiLoaded || mYtPlayerA || mYtPlayerB) return;
 
+        ['m-yt-a', 'm-yt-b'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) { el.style.display = 'block'; el.style.opacity = '0'; el.style.zIndex = '1'; }
+        });
+
         const onYtErr = (e) => {
             const isActivePlayer = (mIsDeckA && e.target === mYtPlayerA) || (!mIsDeckA && e.target === mYtPlayerB);
             if (!isActivePlayer) return;
@@ -1657,21 +1662,27 @@
             setTimeout(() => skipMontageClip(), 2000);
         };
 
+        const onYtPlayerReady = (which) => {
+            if (which === 'A') mYtReadyA = true;
+            else mYtReadyB = true;
+
+            const item = rankedMontageList[montageIndex];
+            const isThisDeckActive = (which === 'A' && mIsDeckA) || (which === 'B' && !mIsDeckA);
+            const loadedIdx = which === 'A' ? mYtIndexA : mYtIndexB;
+            if (item && !item.as && item.yt && isThisDeckActive && loadedIdx !== montageIndex) {
+                playMontageClip();
+            }
+        };
+
         mYtPlayerA = new YT.Player('m-yt-a', {
             width: '100%', height: '100%',
             playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
-            events: {
-                'onReady': () => { mYtReadyA = true; playMontageClip(); },
-                'onError': onYtErr
-            }
+            events: { 'onReady': () => onYtPlayerReady('A'), 'onError': onYtErr }
         });
         mYtPlayerB = new YT.Player('m-yt-b', {
             width: '100%', height: '100%',
             playerVars: { 'autoplay': 1, 'controls': 0, 'disablekb': 1, 'rel': 0 },
-            events: {
-                'onReady': () => { mYtReadyB = true; },
-                'onError': onYtErr
-            }
+            events: { 'onReady': () => onYtPlayerReady('B'), 'onError': onYtErr }
         });
     }
 
@@ -1758,9 +1769,8 @@
             } else {
                 pendingYtMontageInit = true;
             }
-        } else {
-            playMontageClip();
         }
+        playMontageClip(); // <-- TOUJOURS appelé immédiatement !
     }
 
     let lastDuoData = null;
