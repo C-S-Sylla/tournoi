@@ -1641,6 +1641,7 @@
 
     let mP2Interval = null;
     let mCrossfadeInterval = null;
+    let mFadeOutInterval = null;
     let mYtPreloadInterval = null;
     let mYtConfirmInterval = null;
 
@@ -1705,6 +1706,7 @@
         clearInterval(mTimerInterval);
         clearInterval(mP2Interval);
         clearInterval(mCrossfadeInterval);
+        clearInterval(mFadeOutInterval);
         clearInterval(mYtPreloadInterval);
         clearInterval(mYtConfirmInterval);
     }
@@ -1853,7 +1855,10 @@
     }
 
     function safePlayMontageVideo(vid) {
-        vid.play().catch(() => {
+        vid.play().then(() => {
+            const ov = document.getElementById('montage-autoplay-overlay');
+            if (ov) ov.remove();
+        }).catch(() => {
             if (document.getElementById('montage-autoplay-overlay')) return;
             const overlay = document.createElement('button');
             overlay.id = 'montage-autoplay-overlay';
@@ -1878,6 +1883,9 @@
         bar.style.width = '0%';
         const endOv = document.getElementById('duo-end-overlay');
         if (endOv) endOv.style.display = 'none';
+
+        const oldAutoplayOv = document.getElementById('montage-autoplay-overlay');
+        if (oldAutoplayOv) oldAutoplayOv.remove();
 
         if (montageIndex >= rankedMontageList.length) {
             document.getElementById('m-title').innerText = "🏆 FIN DU CLASSEMENT !";
@@ -1967,6 +1975,7 @@
             if (!nextItem) return;
             const nextDirect = getSrc(nextItem);
             if (nextDirect) {
+                standbyVid.preload = 'auto';
                 standbyVid.dataset.mIndex = String(montageIndex + 1);
                 standbyVid.src = nextDirect;
                 standbyVid.muted = false;
@@ -1995,31 +2004,51 @@
         };
 
         // Helper du fondu sonore + visuel GPU (1.5s)
+        // Helper du fondu sonore + visuel GPU (1.5s exacts via Date.now())
         const triggerFadeOutToNext = () => {
             if (hasSwitched || !nextItem) return;
             mCrossfadeActive = true;
             const nextDirect = getSrc(nextItem);
+            const FADE_MS = 1500;
 
-            const fadeOutActive = (p) => {
-                if (isDirect) activeVid.volume = Math.max(0.20, 1.0 - (p * 0.80));
-                else if (activeYt) activeYt.setVolume(Math.floor(100 - (p * 80)));
-            };
+            // 1. SORTANT : baisse le son immédiatement jusqu'à 0 (plus de coupure à 20% ni d'attente de YouTube)
+            const outStart = Date.now();
+            clearInterval(mFadeOutInterval);
+            mFadeOutInterval = setInterval(() => {
+                if (mPaused) return;
+                const p = Math.min(1, (Date.now() - outStart) / FADE_MS);
+                if (isDirect && activeVid) {
+                    activeVid.volume = Math.max(0, 1.0 - p);
+                } else if (activeYt && typeof activeYt.setVolume === 'function') {
+                    activeYt.setVolume(Math.max(0, Math.floor(100 * (1.0 - p))));
+                }
+                if (p >= 1) clearInterval(mFadeOutInterval);
+            }, 30);
 
+            // 2. ENTRANT : "as"
             if (nextDirect && standbyVid.src) {
                 standbyVid.muted = false;
                 standbyVid.volume = 0;
-                startMontageGpuFade(standbyVid);
-                standbyVid.play().catch(() => {});
-                let step = 0;
-                mCrossfadeInterval = setInterval(() => {
-                    if (mPaused) return;
-                    step++;
-                    let p = step / 15;
-                    fadeOutActive(p);
-                    standbyVid.volume = Math.min(1.0, p);
-                    if (step >= 15) clearInterval(mCrossfadeInterval);
-                }, 100);
-            } else if (nextItem.yt && standbyYt) {
+
+                const startIncomingAsFade = () => {
+                    if (hasSwitched) return;
+                    startMontageGpuFade(standbyVid);
+                    const inStart = Date.now();
+                    clearInterval(mCrossfadeInterval);
+                    mCrossfadeInterval = setInterval(() => {
+                        if (mPaused) return;
+                        const p = Math.min(1, (Date.now() - inStart) / FADE_MS);
+                        standbyVid.volume = p;
+                        if (p >= 1) clearInterval(mCrossfadeInterval);
+                    }, 30);
+                };
+
+                standbyVid.play().then(startIncomingAsFade).catch(() => {
+                    startIncomingAsFade();
+                });
+            }
+            // 3. ENTRANT : YouTube
+            else if (nextItem.yt && standbyYt && typeof standbyYt.playVideo === 'function') {
                 clearInterval(mYtPreloadInterval);
                 standbyYt.setVolume(0);
                 standbyYt.unMute();
@@ -2035,16 +2064,15 @@
                         standbyYt.setVolume(0);
                         startMontageGpuFade(standbyYtEl);
 
-                        let step = 0;
+                        const inStart = Date.now();
+                        clearInterval(mCrossfadeInterval);
                         mCrossfadeInterval = setInterval(() => {
                             if (mPaused) return;
-                            step++;
-                            let p = step / 15;
-                            fadeOutActive(p);
+                            const p = Math.min(1, (Date.now() - inStart) / FADE_MS);
                             standbyYt.unMute();
                             standbyYt.setVolume(Math.floor(p * 100));
-                            if (step >= 15) clearInterval(mCrossfadeInterval);
-                        }, 100);
+                            if (p >= 1) clearInterval(mCrossfadeInterval);
+                        }, 30);
                     }
                 }, 50);
             }
@@ -2144,7 +2172,16 @@
         // CAS 2 : YOUTUBE ("yt")
         // =============================================================
         if (activeVid) { activeVid.style.display = 'none'; activeVid.pause(); }
-        if (standbyVid) { standbyVid.style.display = 'none'; standbyVid.pause(); }
+        if (standbyVid) {
+            standbyVid.pause();
+            if (nextItem && getSrc(nextItem)) {
+                standbyVid.style.display = 'block';
+                standbyVid.style.zIndex = '1';
+                standbyVid.style.opacity = '0';
+            } else {
+                standbyVid.style.display = 'none';
+            }
+        }
 
         if (activeYtEl) { activeYtEl.style.display = 'block'; activeYtEl.style.zIndex = '2'; activeYtEl.style.opacity = '1'; }
         if (standbyYtEl) { standbyYtEl.style.display = 'block'; standbyYtEl.style.zIndex = '1'; standbyYtEl.style.opacity = '0'; }
